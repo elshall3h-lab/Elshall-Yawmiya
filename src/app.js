@@ -135,8 +135,7 @@ function vHome(v) {
     </div>
     <div class="grid2" style="margin-top:10px">
       <button class="big-action act-sale ${phase.key !== 'evening' ? 'smart-now' : ''}" id="saleBtn">
-        <span class="key-ic">＋</span><span class="key-tx">بيع<small>بالمبلغ والبيان</small></span>
-        ${phase.key === 'morning' ? '<span class="now-badge">ابدأ بيه</span>' : ''}</button>
+        <span class="key-ic">＋</span><span class="key-tx">بيع<small>بالمبلغ والبيان</small></span></button>
       <button class="big-action act-expense ${phase.key === 'day' ? 'smart-now' : ''}" id="expBtn">
         <span class="key-ic">−</span><span class="key-tx">مصروف<small>أو دفعة من الدرج</small></span></button>
     </div>
@@ -144,8 +143,7 @@ function vHome(v) {
       <button id="qCalc"><span>🧮</span>حاسبة</button>
       <button id="qMemos"><span>✎</span>تسويات</button>
       <button id="qShare"><span>⎘</span>مشاركة PDF</button>
-      <button id="qClose" class="${phase.key === 'evening' ? 'smart-now' : ''}"><span>🔒</span>إقفال اليوم
-        ${phase.key === 'evening' ? '<span class="now-badge">وقته</span>' : ''}</button>
+      <button id="qClose" class="${phase.key === 'evening' ? 'smart-now' : ''}"><span>🔒</span>إقفال اليوم</button>
     </div>
     <div class="row spread" style="margin:12px 0 6px"><b style="font-size:17px">آخر الحركات</b>
       <button class="chip" id="allMv">كل حركات اليوم</button></div>
@@ -354,7 +352,7 @@ function editMovementSheet(id) {
     <label class="fl">المبلغ</label><input class="amount" type="number" inputmode="decimal" id="eAmt" value="${m.amount}" enterkeyhint="next">
     <label class="fl">البيان</label><input type="text" id="eNote" value="${esc(m.note)}" enterkeyhint="done">
     ${m.photoId ? '<div id="ePhoto" style="margin-top:12px"></div>' : ''}
-    <div class="row" style="margin-top:16px">
+    <div class="row sheet-actions" style="margin-top:16px">
       <button class="btn gold" id="eSave" style="flex:1">حفظ التعديل</button>
       <button class="btn danger" id="eDel">حذف</button>
       <button class="btn" id="eCancel">إلغاء</button></div>`);
@@ -467,7 +465,7 @@ function vMemos(v) {
       <label class="fl">الاسم</label><input type="text" id="nName" enterkeyhint="done">
       ${tab === 'persons' ? `<label class="fl">الصفة</label><select id="nRole">
         <option>شريك</option><option>موظف</option><option>أخرى</option></select>` : ''}
-      <button class="btn gold block" id="nSave" style="margin-top:16px">حفظ</button>`);
+      <button class="btn gold block sheet-actions" id="nSave" style="margin-top:16px">حفظ</button>`);
     $('#nSave').onclick = () => { const name = $('#nName').value.trim(); if (!name) return toast('اكتب الاسم');
       if (tab === 'persons') state.persons.push({ id: C.uid(), name, role: $('#nRole').value, entries: [] });
       else state.suppliers.push({ id: C.uid(), name, entries: [] });
@@ -484,7 +482,7 @@ function personSheet(id) {
       : '<div class="empty">مفيش دفعات غير مصفاة</div>'}
     <label class="fl">دفعة جديدة من الدرج</label>
     <input class="amount" type="number" inputmode="decimal" id="pAmt" placeholder="0" enterkeyhint="done">
-    <div class="row" style="margin-top:14px;flex-wrap:wrap">
+    <div class="row sheet-actions" style="margin-top:14px;flex-wrap:wrap">
       <button class="btn gold" id="pAdd" style="flex:1">تسجيل الدفعة</button>
       <button class="btn" id="pSettle" ${open.length ? '' : 'disabled'}>تصفية الكل</button>
       <button class="btn" id="pShare">⎘ PDF</button></div>`);
@@ -533,7 +531,7 @@ function vSupplier(v) {
       <div class="row" style="margin-top:12px"><label class="btn" style="flex:1">📷 صوّر الفاتورة
         <input type="file" accept="image/*" capture="environment" id="sPhoto" hidden></label>
         <span id="sPhotoState" class="note-line"></span></div>
-      <button class="btn gold block" id="sSave" style="margin-top:14px">حفظ</button>`);
+      <button class="btn gold block sheet-actions" id="sSave" style="margin-top:14px">حفظ</button>`);
     $('#sPhoto').onchange = async e => { if (!e.target.files[0]) return;
       photoId = C.uid(); await photoPut(photoId, await compressPhoto(e.target.files[0]));
       $('#sPhotoState').textContent = '✓ اتصورت'; };
@@ -609,7 +607,7 @@ function vArchive(v) {
       <div class="kv"><span>فرق</span><b>${C.fmt(d.difference || 0)}</b></div>
       ${d.movements.map(m => `<div class="kv"><span>${esc(m.note || 'حركة')}</span>
         <b class="${m.type === 'sale' ? 'diff-ok' : 'diff-bad'}">${m.type === 'sale' ? '+' : '−'}${C.fmt(m.amount)}</b></div>`).join('')}
-      <button class="btn gold block" id="archShare" style="margin-top:14px">⎘ مشاركة ملخص اليومية PDF</button>`);
+      <button class="btn gold block sheet-actions" id="archShare" style="margin-top:14px">⎘ مشاركة ملخص اليومية PDF</button>`);
     $('#archShare').onclick = () => shareDayPdf(d, d.counted);
   });
 }
@@ -630,7 +628,7 @@ const HELP = [
 function helpSheet() {
   sheet(`<h3>؟ مساعدة ودعم — يومية الشال</h3>` +
     HELP.map(([t, p]) => `<div class="help-item"><b>${t}</b><p>${p}</p></div>`).join('') +
-    `<button class="btn gold block" onclick="document.querySelector('#sheetRoot').innerHTML=''" style="margin-top:14px">تمام</button>`);
+    `<button class="btn gold block sheet-actions" onclick="document.querySelector('#sheetRoot').innerHTML=''" style="margin-top:14px">تمام</button>`);
 }
 function vSettings(v) {
   v.innerHTML = `<h2 class="screen">إعدادات</h2>
@@ -758,6 +756,11 @@ if (window.visualViewport) {
 }
 window.addEventListener('resize', syncViewport);
 syncViewport();
+/* خانة الشيت المركّزة تفضل كاملة فوق لوحة المفاتيح، بلا قص أو تراكب */
+document.addEventListener('focusin', e => {
+  if (!e.target.closest || !e.target.closest('.sheet')) return;
+  setTimeout(() => { try { e.target.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch(err) {} }, 320);
+});
 /* ---------- أصوات دليل لكل خطوة وشاشة، قابلة للكتم — قاعدة شغلنا ----------
    نغمات قصيرة مختلفة المعنى: تنقل، فتح/غلق، مفتاح، بيع، مصروف، نجاح، خطأ، حذف، إقفال.
    تُنشأ عند أول لمسة (سياسة المتصفح) وبمستوى صوت هادئ، والكتم محفوظ على الفون. */

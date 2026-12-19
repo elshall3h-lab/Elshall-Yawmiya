@@ -262,14 +262,10 @@ input:focus,select:focus,textarea:focus{
 .reg-btn.primary.expense{background:linear-gradient(160deg,rgba(96,38,22,.72),rgba(51,21,14,.85))}
 .reg-btn.saved{background:linear-gradient(160deg,var(--gold2),var(--gold));color:#1a1206;
   border-color:var(--gold);transform:scale(1.04)}
-/* مفتاح ذكي يتكيف مع وقت اليوم: حلقة ذهبية وشارة صغيرة، من غير إخفاء أي وظيفة */
-.smart-now{border-color:var(--gold)!important;
-  box-shadow:0 10px 22px rgba(212,164,55,.3),inset 0 1px 0 rgba(242,207,126,.45),
+/* تكيف هادئ مع وقت اليوم: إبراز خفيف فقط، بلا شارات */
+.smart-now{border-color:rgba(212,164,55,.55)!important;
+  box-shadow:0 6px 16px rgba(212,164,55,.16),inset 0 1px 0 rgba(242,207,126,.3),
   inset 0 -3px 0 rgba(0,0,0,.55)!important}
-.now-badge{margin-inline-start:auto;background:var(--gold);color:#1a1206;border-radius:999px;
-  padding:1px 9px;font-size:12.5px;font-weight:800;white-space:nowrap}
-.quick button{position:relative}
-.quick .now-badge{position:absolute;top:-8px;inset-inline-end:6px;margin:0}
 /* رئيسية Bento: رقم درج بطل وكروت إحصاء مرتبة */
 .bento{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .bento-hero{grid-column:1/-1;margin-bottom:0}
@@ -350,7 +346,6 @@ h2.screen{font-size:20px;margin:0 0 10px}
 .big-action .key-tx{font-size:16.5px;line-height:1.2;min-width:0}
 .big-action .key-tx,.big-action small{white-space:nowrap}
 .big-action small{font-size:12.5px}
-.big-action .now-badge{position:absolute;top:-8px;inset-inline-end:8px;margin:0}
 .quick{gap:8px;margin-top:8px}
 .quick button{min-height:52px;padding:7px 2px;font-size:13.5px;gap:2px;white-space:nowrap;border-radius:13px}
 .quick button span{font-size:19px;line-height:1.1}
@@ -415,4 +410,24 @@ details summary{min-height:44px;display:flex;align-items:center}
   .sheet{padding-top:10px}.sheet-handle{margin-bottom:6px}
   .tx-bar{gap:6px;padding-top:7px}.reg-btn{min-height:46px}
   .chips{margin-top:5px}.chip{min-height:38px}
+}
+
+/* ===== v7: إصلاح لقطة آيفون محمد — بيان مقصوص وشريط فارغ متراكب =====
+   السببان: (1) #toast display:flex كان يلغي hidden فيظهر شريطًا فارغًا فوق الشيت.
+   (2) خانات الإدخال بلا line-height صريح فقصّ iOS نزلات حروف Cairo العربية.
+   الإصلاح عام لكل الخانات والشيتات، لا شيت التعديل وحده. */
+#toast[hidden]{display:none!important}
+input[type=text],input[type=number],input[type=date],select,textarea{
+  line-height:1.6;min-height:56px;padding:10px 12px}
+input.amount{line-height:1.35;min-height:62px;padding:8px}
+textarea{line-height:1.65}
+.sheet{overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+.sheet .sheet-actions{position:sticky;bottom:calc(-14px - env(safe-area-inset-bottom));
+  z-index:2;margin-inline:-14px;padding:10px 14px calc(10px + env(safe-area-inset-bottom));
+  background:rgba(23,18,8,.97);border-top:1px solid var(--line)}
+.sheet button.sheet-actions{display:flex;width:calc(100% + 28px)}
+@media (max-height:560px){ /* لوحة المفاتيح: لا نرجع لارتفاع يقص الحروف */
+  input[type=text],input[type=number],input[type=date],select,textarea{min-height:52px;padding:8px 11px}
+  input.amount{min-height:56px}
+  .sheet .sheet-actions{bottom:calc(-14px - env(safe-area-inset-bottom));padding-top:8px}
 }
