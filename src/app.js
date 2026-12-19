@@ -3,7 +3,7 @@ const C = window.YawmiyaCore;
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const LS_KEY = 'yawmiyat-elshall-v1';
-const APP_VERSION = '14'; /* ترقيم النسخ: كل تحديث منشور يزيد الرقم، وأحدث نسخة هي مرجع التطوير */
+const APP_VERSION = '15'; /* ترقيم النسخ: كل تحديث منشور يزيد الرقم، وأحدث نسخة هي مرجع التطوير */
 const todayStr = () => new Date().toLocaleDateString('en-CA');
 const dateAr = d => new Date(d + 'T12:00').toLocaleDateString('ar-EG-u-nu-latn', { weekday:'long', day:'numeric', month:'long', year:'numeric' });
 const timeAr = iso => new Date(iso).toLocaleTimeString('ar-EG-u-nu-latn', { hour:'numeric', minute:'2-digit' });
@@ -96,7 +96,7 @@ function vHome(v) {
     const suppliersOpen = state.suppliers.reduce((sum, x) => sum + C.supplierBalance(x).remaining, 0);
     v.innerHTML = `<section class="start-panel">
         <div class="start-head">
-          <img src="icons/icon-192.png?v=14" alt="" class="start-icon">
+          <img src="icons/icon-192.png?v=15" alt="" class="start-icon">
           <div class="start-copy"><h2 class="screen">يومية جديدة</h2>
             <p>${dateAr(todayStr())}</p></div>
           <button class="btn gold start-key" id="startBtn">ابدأ اليومية</button>

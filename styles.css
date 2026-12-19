@@ -11,12 +11,15 @@
   --gold:#d4a437;--gold2:#f2cf7e;--ink:#fff8ea;--muted:#f3e7cb;
   --green:#3ecf7a;--red:#ff7a66;--radius:18px;
   --vvh:100dvh;
+  /* مرآة safe-area مرة واحدة: العدّة تحقن --sat/--sab، والجهاز الحقيقي يقرأ env */
+  --sat:env(safe-area-inset-top,0px);--sab:env(safe-area-inset-bottom,0px);
+  --sal:env(safe-area-inset-left,0px);--sar:env(safe-area-inset-right,0px);
 }
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;padding:0;background:var(--bg);color:var(--ink);font-family:Cairo,system-ui,sans-serif;font-size:18px}
 body{height:var(--vvh);overflow:hidden}
 #app{height:100%;display:flex;flex-direction:column;max-width:520px;margin:0 auto;
-  padding-top:env(safe-area-inset-top)}
+  padding-top:var(--sat)}
 #topbar{display:flex;align-items:center;justify-content:space-between;gap:10px;
   padding:10px 14px;border-bottom:1px solid var(--line);background:linear-gradient(180deg,#171208,#0d0b08);flex:0 0 auto}
 .brand{display:flex;align-items:center;gap:10px;min-width:0}
@@ -31,7 +34,7 @@ body{height:var(--vvh);overflow:hidden}
 #view{flex:1 1 auto;overflow-y:auto;overscroll-behavior:contain;padding:14px 14px 18px;min-height:0}
 #view.focused{overflow:hidden;display:flex;flex-direction:column;padding-bottom:10px}
 #tabbar{flex:0 0 auto;display:flex;border-top:1px solid var(--line);background:#14100a;
-  padding-bottom:env(safe-area-inset-bottom)}
+  padding-bottom:var(--sab)}
 #tabbar button{flex:1;background:none;border:0;color:var(--muted);font-family:inherit;font-weight:700;
   font-size:14.5px;padding:8px 2px 9px;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:1px}
 #tabbar button .tic{font-size:20px;line-height:1}
@@ -130,7 +133,7 @@ input.amount{font-size:34px;font-weight:800;text-align:center;direction:ltr;padd
 .keys button.eqbtn{background:var(--gold);color:#1a1206}
 .photo-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
 .photo-grid img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:12px;border:1px solid var(--line)}
-#toast{position:fixed;inset-inline:14px;bottom:calc(84px + env(safe-area-inset-bottom));z-index:60;
+#toast{position:fixed;inset-inline:14px;bottom:calc(84px + var(--sab));z-index:60;
   background:#241d13;border:1.5px solid var(--gold);color:var(--ink);border-radius:14px;padding:12px 14px;
   font-weight:800;display:flex;align-items:center;gap:10px;max-width:492px;margin:0 auto}
 #toast button{background:var(--gold);border:0;border-radius:9px;font-family:inherit;font-weight:800;
@@ -138,7 +141,7 @@ input.amount{font-size:34px;font-weight:800;text-align:center;direction:ltr;padd
 .sheet-back{position:fixed;inset:0;background:rgba(0,0,0,.66);z-index:50;display:flex;align-items:flex-end}
 .sheet{background:#171208;border-top:2px solid var(--gold);border-radius:22px 22px 0 0;width:100%;
   max-width:520px;margin:0 auto;max-height:calc(var(--vvh) - 40px);overflow-y:auto;
-  padding:16px 16px calc(16px + env(safe-area-inset-bottom))}
+  padding:16px 16px calc(16px + var(--sab))}
 .sheet h3{margin:0 0 10px;font-size:19px;font-weight:800}
 .help-item{padding:10px 0;border-bottom:1px dashed var(--line)}
 .help-item b{color:var(--gold2)}
@@ -236,7 +239,7 @@ input:focus,select:focus,textarea:focus{
 #view{padding-bottom:108px}
 #view.focused{padding-bottom:10px}
 /* شريط تنقل سفلي عائم زجاجي ينكمش عند التمرير */
-#tabbar{position:absolute;inset-inline:12px;bottom:calc(10px + env(safe-area-inset-bottom));z-index:40;
+#tabbar{position:absolute;inset-inline:12px;bottom:calc(10px + var(--sab));z-index:40;
   border:1px solid rgba(212,164,55,.45);border-radius:26px;padding:4px 6px;
   background:rgba(20,16,10,.72);-webkit-backdrop-filter:blur(18px) saturate(160%);
   backdrop-filter:blur(18px) saturate(160%);
@@ -250,7 +253,7 @@ input:focus,select:focus,textarea:focus{
 #tabbar.mini button{font-size:0;min-height:44px;padding:6px 2px}
 #tabbar.mini button .tic{font-size:23px}
 #app.tx-route #tabbar{display:none}
-#toast{bottom:calc(96px + env(safe-area-inset-bottom))}
+#toast{bottom:calc(96px + var(--sab))}
 /* مفاتيح زجاجية عائمة بهوية ذهبي/أسود وحركات نابضة */
 .big-action,.quick button,.reg-btn,.chip,.icon-btn{
   background:linear-gradient(160deg,rgba(58,44,20,.62),rgba(26,22,16,.78));
@@ -390,14 +393,14 @@ details summary{min-height:44px;display:flex;align-items:center}
   display:flex;align-items:center;justify-content:center;gap:8px;white-space:nowrap}
 .reg-btn .ramt{display:inline;font-size:16px;font-variant-numeric:tabular-nums}
 /* الشيت والتنقل العائم والتنبيه: على قدر الحاجة فقط، بلا تراكب */
-.sheet{max-height:calc(var(--vvh) - 14px);padding:14px 14px calc(14px + env(safe-area-inset-bottom))}
+.sheet{max-height:calc(var(--vvh) - 14px);padding:14px 14px calc(14px + var(--sab))}
 .sheet-handle{margin-bottom:9px}
 .tx-sheet{max-height:calc(var(--vvh) - 14px);padding-top:10px}
-#tabbar{inset-inline:10px;bottom:calc(8px + env(safe-area-inset-bottom));border-radius:24px}
+#tabbar{inset-inline:10px;bottom:calc(8px + var(--sab));border-radius:24px}
 #tabbar button{min-height:46px;padding:6px 2px 7px;font-size:13.5px;white-space:nowrap}
 #tabbar button .tic{font-size:19px}
 #tabbar.mini button{min-height:44px}
-#toast{bottom:calc(80px + env(safe-area-inset-bottom));padding:11px 13px}
+#toast{bottom:calc(80px + var(--sab));padding:11px 13px}
 @media (max-height:560px){ /* لوحة المفاتيح مفتوحة: كل بكسل للبيانات والمفاتيح */
   #topbar{padding:5px 10px}.brand-icon{width:32px;height:32px}
   .brand-name{font-size:17px}.icon-btn{width:44px;height:44px;flex-basis:44px}
@@ -422,14 +425,14 @@ input[type=text],input[type=number],input[type=date],select,textarea{
 input.amount{line-height:1.35;min-height:62px;padding:8px}
 textarea{line-height:1.65}
 .sheet{overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
-.sheet .sheet-actions{position:sticky;bottom:calc(-14px - env(safe-area-inset-bottom));
-  z-index:2;margin-inline:-14px;padding:10px 14px calc(10px + env(safe-area-inset-bottom));
+.sheet .sheet-actions{position:sticky;bottom:calc(-14px - var(--sab));
+  z-index:2;margin-inline:-14px;padding:10px 14px calc(10px + var(--sab));
   background:rgba(23,18,8,.97);border-top:1px solid var(--line)}
 .sheet button.sheet-actions{display:flex;width:calc(100% + 28px)}
 @media (max-height:560px){ /* لوحة المفاتيح: لا نرجع لارتفاع يقص الحروف */
   input[type=text],input[type=number],input[type=date],select,textarea{min-height:52px;padding:8px 11px}
   input.amount{min-height:56px}
-  .sheet .sheet-actions{bottom:calc(-14px - env(safe-area-inset-bottom));padding-top:8px}
+  .sheet .sheet-actions{bottom:calc(-14px - var(--sab));padding-top:8px}
 }
 
 /* ===== v9: إصلاح تجميد الشاشات وبوابة الافتتاحي (لقطة/بلاغ محمد 19 ديسمبر) =====
@@ -454,7 +457,7 @@ button.bento-stat{font-family:inherit;color:var(--ink);text-align:right;cursor:p
 .opening-gate{border-color:rgba(212,164,55,.6)}
 .opening-gate:active{transform:translateY(2px) scale(.98)}
 /* التنبيه أثناء شيت مفتوح يطلع فوق، فلا يغطي خانات الشيت ولا أزراره */
-body.sheet-open #toast{bottom:auto;top:calc(12px + env(safe-area-inset-top))}
+body.sheet-open #toast{bottom:auto;top:calc(12px + var(--sat))}
 
 /* ===== v10: أيقونة محمد الأصلية + هيدر بلا ضبابية (بلاغه 19 ديسمبر مساءً) =====
    الضبابية أعلى الشاشة من شريط حالة iOS الشفاف فوق هيدر متدرج؛
