@@ -455,3 +455,10 @@ button.bento-stat{font-family:inherit;color:var(--ink);text-align:right;cursor:p
 .opening-gate:active{transform:translateY(2px) scale(.98)}
 /* التنبيه أثناء شيت مفتوح يطلع فوق، فلا يغطي خانات الشيت ولا أزراره */
 body.sheet-open #toast{bottom:auto;top:calc(12px + env(safe-area-inset-top))}
+
+/* ===== v10: أيقونة محمد الأصلية + هيدر بلا ضبابية (بلاغه 19 ديسمبر مساءً) =====
+   الضبابية أعلى الشاشة من شريط حالة iOS الشفاف فوق هيدر متدرج؛
+   بقى شريط الحالة أسود معتمًا والهيدر خلفية صلبة بلا تدرج ولا backdrop-filter. */
+#app{background:#0d0b08}
+#topbar{background:#0d0b08;-webkit-backdrop-filter:none;backdrop-filter:none;box-shadow:none}
+.brand-icon{object-fit:cover;background:#000}
