@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<meta name="theme-color" content="#0d0b08">
+<title>يومية الشال</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="icon" href="icons/favicon-32.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="يومية الشال">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div id="app">
+  <header id="topbar">
+    <div class="brand">
+      <img src="icons/icon-192.png" alt="" class="brand-icon">
+      <div><div class="brand-name">يومية الشال</div><div class="brand-sub" id="todayLabel"></div></div>
+    </div>
+    <div class="top-actions">
+      <span class="demo-badge">تجريبي</span>
+      <button class="icon-btn" id="soundBtn" aria-label="الصوت">🔊</button>
+      <button class="icon-btn" id="helpBtn" aria-label="مساعدة ودعم">؟</button>
+    </div>
+  </header>
+  <main id="view" aria-live="polite"></main>
+  <nav id="tabbar"></nav>
+</div>
+<div id="toast" hidden></div>
+<div id="sheetRoot"></div>
+<script src="src/core.js"></script>
+<script src="src/app.js"></script>
+</body>
+</html>
