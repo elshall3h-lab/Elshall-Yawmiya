@@ -24,7 +24,7 @@ body{height:var(--vvh);overflow:hidden}
 .brand-name{font-weight:800;font-size:20px;line-height:1.15;color:var(--gold2)}
 .brand-sub{font-size:14px;color:var(--muted);font-weight:600}
 .top-actions{display:flex;align-items:center;gap:8px}
-.demo-badge{background:#3a2a08;color:var(--gold2);border:1px solid var(--gold);border-radius:999px;
+.version-badge{background:#3a2a08;color:var(--gold2);border:1px solid var(--gold);border-radius:999px;
   padding:2px 10px;font-size:13px;font-weight:800}
 .icon-btn{width:40px;height:40px;border-radius:50%;border:1.5px solid var(--gold);background:var(--panel2);
   color:var(--gold2);font-size:20px;font-weight:800;font-family:inherit;cursor:pointer}
@@ -327,7 +327,7 @@ input:focus,select:focus,textarea:focus{
 .brand-name{font-size:19px;white-space:nowrap}
 .brand-sub{font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .top-actions{gap:6px;flex:0 0 auto}
-.demo-badge{padding:2px 8px;font-size:12.5px;white-space:nowrap}
+.version-badge{padding:2px 8px;font-size:12.5px;white-space:nowrap}
 .icon-btn{width:44px;height:44px;flex:0 0 44px}
 h2.screen{font-size:20px;margin:0 0 10px}
 .card{padding:14px;margin-bottom:10px}
@@ -401,7 +401,7 @@ details summary{min-height:44px;display:flex;align-items:center}
 @media (max-height:560px){ /* لوحة المفاتيح مفتوحة: كل بكسل للبيانات والمفاتيح */
   #topbar{padding:5px 10px}.brand-icon{width:32px;height:32px}
   .brand-name{font-size:17px}.icon-btn{width:40px;height:40px;flex-basis:40px}
-  .demo-badge{display:none}
+  .version-badge{display:none}
   #view{padding-top:10px}
   label.fl{margin:7px 0 4px;font-size:15px}
   input.amount{font-size:27px;padding:6px;min-height:44px}
@@ -462,3 +462,97 @@ body.sheet-open #toast{bottom:auto;top:calc(12px + env(safe-area-inset-top))}
 #app{background:#0d0b08}
 #topbar{background:#0d0b08;-webkit-backdrop-filter:none;backdrop-filter:none;box-shadow:none}
 .brand-icon{object-fit:cover;background:#000}
+
+/* ===== v11: إصلاح لقطتي آيفون محمد — عنوان حاد ومفاتيح صغيرة وبلا هدر =====
+   العيوب في اللقطتين: عنوان ذهبي متوهج مموّه، مفاتيح دائرية وكاملة العرض ضخمة،
+   مستطيل تعليمات أحمر، إيموجي متفاوت، ونصف الشاشة فراغ. */
+#topbar{padding:7px 12px;gap:8px}
+.brand{gap:8px}
+.brand-icon{width:36px;height:36px;border-radius:9px;border-color:rgba(212,164,55,.55);box-shadow:none}
+.brand-name{font-size:18px;font-weight:700;line-height:1.25;color:var(--ink);text-shadow:none;filter:none}
+.brand-sub{font-size:12px;font-weight:600;line-height:1.35;color:#cdbd97}
+.top-actions{gap:5px}
+.version-badge{background:transparent;color:#cdbd97;border:1px solid var(--line);
+  padding:2px 7px;font-size:11.5px;font-weight:700;box-shadow:none}
+.icon-btn{width:44px;height:44px;flex-basis:44px;border:1px solid var(--line);
+  background:transparent;color:var(--gold2);font-size:18px;box-shadow:none;
+  display:inline-flex;align-items:center;justify-content:center}
+.icon-btn svg{width:21px;height:21px;display:block}
+#view{padding:12px 12px 84px}
+h2.screen{font-size:18px;font-weight:700;margin:0 0 10px}
+.btn{min-height:44px;padding:8px 13px;font-size:15px;font-weight:700;
+  box-shadow:0 3px 8px rgba(0,0,0,.35),inset 0 1px 0 rgba(255,248,234,.12)}
+.btn.gold{box-shadow:0 4px 10px rgba(212,164,55,.2),inset 0 1px 0 rgba(255,255,255,.45)}
+/* بدء اليومية: لوحة مضغوطة ببيانات حقيقية ومفتاح صغير، لا كارت فارغ */
+.start-panel{background:linear-gradient(160deg,var(--panel2),var(--panel));
+  border:1px solid rgba(212,164,55,.55);border-radius:18px;padding:14px;
+  box-shadow:0 8px 20px rgba(0,0,0,.42),inset 0 1px 0 rgba(242,207,126,.16)}
+.start-head{display:flex;align-items:center;gap:10px}
+.start-icon{width:44px;height:44px;border-radius:11px;object-fit:cover;flex:0 0 44px;
+  border:1px solid rgba(212,164,55,.55)}
+.start-copy{flex:1;min-width:0}
+.start-copy h2.screen{margin:0;font-size:19px}
+.start-copy p{margin:2px 0 0;color:#cdbd97;font-size:13px;font-weight:600;white-space:nowrap;
+  overflow:hidden;text-overflow:ellipsis}
+.start-key{flex:0 0 auto;min-width:104px}
+.start-facts{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:13px}
+.start-facts>div{background:#0d0b08;border:1px solid var(--line);border-radius:13px;
+  padding:9px 10px;min-width:0}
+.start-facts span{display:block;color:#cdbd97;font-size:12px;font-weight:600;white-space:nowrap}
+.start-facts b{display:block;margin-top:2px;font-size:14.5px;font-weight:800;white-space:nowrap;
+  overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
+.start-quick{margin-top:10px}
+.quick button{min-height:54px;background:var(--panel);box-shadow:0 4px 10px rgba(0,0,0,.38)}
+.quick button span{display:flex;align-items:center;justify-content:center;color:var(--gold2)}
+.quick button svg{width:22px;height:22px;display:block}
+/* الإعدادات: حالة نسخ سطر واحد وصفوف مفاتيح صغيرة، التعليمات في «؟» */
+.backup-status{display:flex;align-items:center;gap:9px;background:var(--panel);
+  border:1px solid var(--line);border-radius:15px;padding:10px 12px;margin-bottom:10px}
+.backup-dot{width:9px;height:9px;border-radius:50%;background:var(--red);flex:0 0 9px}
+.backup-dot.ok{background:var(--green)}
+.backup-copy{flex:1;min-width:0;display:flex;flex-direction:column;line-height:1.35}
+.backup-copy b{font-size:14.5px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.backup-copy small{font-size:12.5px;font-weight:600;color:#cdbd97;white-space:nowrap;
+  overflow:hidden;text-overflow:ellipsis}
+.mini-help{width:44px;height:44px;flex:0 0 44px;border-radius:50%;border:1px solid var(--line);
+  background:transparent;color:var(--gold2);font-family:inherit;font-size:18px;font-weight:800;cursor:pointer}
+.settings-list{background:var(--panel);border:1px solid var(--line);border-radius:17px;overflow:hidden}
+.set-row{width:100%;min-height:58px;display:flex;align-items:center;gap:11px;padding:8px 12px;
+  background:transparent;border:0;border-bottom:1px solid var(--line);color:var(--ink);
+  font-family:inherit;text-align:right;cursor:pointer}
+.settings-list .set-row:last-child{border-bottom:0}
+.set-row:active{background:rgba(212,164,55,.08)}
+.set-ic{width:36px;height:36px;flex:0 0 36px;border-radius:11px;background:var(--panel2);
+  border:1px solid var(--line);color:var(--gold2);display:flex;align-items:center;justify-content:center}
+.set-ic svg{width:21px;height:21px;display:block}
+.set-copy{flex:1;min-width:0;display:flex;flex-direction:column;line-height:1.35}
+.set-copy b{font-size:15.5px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.set-copy small{font-size:12.5px;font-weight:600;color:#cdbd97;white-space:nowrap;
+  overflow:hidden;text-overflow:ellipsis}
+.set-chev{color:#cdbd97;font-size:24px;line-height:1;flex:0 0 auto}
+.danger-row{margin-top:10px;background:rgba(58,20,13,.42);border:1px solid #6e2a1a;border-radius:17px}
+.danger-row .set-ic{color:#ffb199;border-color:#6e2a1a;background:rgba(58,20,13,.55)}
+.danger-row .set-copy b{color:#ffb199}
+.settings-foot{text-align:center;color:#cdbd97;font-size:12.5px;font-weight:600;margin:12px 0 0}
+/* التنقل: أيقونات SVG بعائلة واحدة ومقاس واحد، بلا قفز ولا توهج */
+#tabbar{border-color:rgba(212,164,55,.35);box-shadow:0 10px 24px rgba(0,0,0,.52);
+  -webkit-backdrop-filter:none;backdrop-filter:none;background:rgba(20,16,10,.97)}
+#tabbar button{min-height:52px;padding:6px 2px 7px;font-size:12.5px;font-weight:700;gap:2px}
+#tabbar button .tic{display:flex;align-items:center;justify-content:center;height:23px}
+#tabbar button .tic svg{width:22px;height:22px;display:block}
+#tabbar button.on{background:rgba(212,164,55,.13)}
+#tabbar button.on .tic{transform:none}
+#tabbar.mini button{min-height:44px}
+#tabbar.mini button .tic svg{width:23px;height:23px}
+@media (max-width:360px){
+  .start-head{flex-wrap:wrap}.start-key{flex:1 1 100%}
+  .start-facts{grid-template-columns:1fr 1fr}.start-facts>div:last-child{grid-column:1/-1}
+}
+.start-summary{margin-top:10px}
+.start-last-head{margin:14px 0 4px}
+.start-last-head b{font-size:16px}
+.start-last-row{padding:8px 2px}
+.start-empty{padding:14px 10px;background:var(--panel);border:1px solid var(--line);border-radius:14px}
+.settings-data{margin-top:10px}
+.set-row.static{cursor:default}
+.set-row.static>b{font-size:16px;font-variant-numeric:tabular-nums}

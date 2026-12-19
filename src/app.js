@@ -3,46 +3,16 @@ const C = window.YawmiyaCore;
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const LS_KEY = 'yawmiyat-elshall-v1';
-const APP_VERSION = '10'; /* ترقيم النسخ: كل تحديث منشور يزيد الرقم، وأحدث نسخة هي مرجع التطوير */
+const APP_VERSION = '11'; /* ترقيم النسخ: كل تحديث منشور يزيد الرقم، وأحدث نسخة هي مرجع التطوير */
 const todayStr = () => new Date().toLocaleDateString('en-CA');
 const dateAr = d => new Date(d + 'T12:00').toLocaleDateString('ar-EG-u-nu-latn', { weekday:'long', day:'numeric', month:'long', year:'numeric' });
 const timeAr = iso => new Date(iso).toLocaleTimeString('ar-EG-u-nu-latn', { hour:'numeric', minute:'2-digit' });
 
-/* ---------- بيانات وهمية: للاختبار فقط، لا تُزرع في النسخة المستقرة ---------- */
-function seed() {
-  const t = todayStr(), y = new Date(Date.now() - 864e5).toLocaleDateString('en-CA');
-  const at = (d, h, m) => new Date(d + 'T' + String(h).padStart(2,'0') + ':' + String(m).padStart(2,'0')).toISOString();
-  const mv = (type, amount, note, d, h, m, extra={}) => ({ id: C.uid(), type, amount, note, category: extra.category||'', personId:'', supplierId: extra.supplierId||'', photoId:'', clientToken: C.uid(), time: at(d,h,m) });
-  return {
-    version: 1, demo: true,
-    days: [
-      { id: C.uid(), date: y, opening: 1800, closed: true, counted: 2500, difference: 0, movements: [
-        mv('sale', 900, 'دهانات — بيع مجمع (تجريبي)', y, 11, 0), mv('expense', 200, 'نقل (تجريبي)', y, 13, 0)] },
-      { id: C.uid(), date: t, opening: 2500, closed: false, movements: [
-        mv('sale', 1250, 'جالونات دهان + رولات (تجريبي)', t, 10, 15),
-        mv('sale', 750, 'أدوات وفرش (تجريبي)', t, 12, 40),
-        mv('expense', 300, 'فطار ونقل (تجريبي)', t, 9, 30, { category:'فطار' }),
-        mv('sale', 430, 'بيع مجمع (تجريبي)', t, 15, 5),
-        mv('expense', 150, 'شراء مباشر — مسامير (تجريبي)', t, 16, 20, { category:'شراء مباشر' })] }
-    ],
-    persons: [
-      { id: C.uid(), name: 'شريك (تجريبي)', role: 'شريك', entries: [
-        { id: C.uid(), amount: 400, note: 'دفعة من الدرج', time: at(t,11,0), settled:false },
-        { id: C.uid(), amount: 250, note: 'دفعة من الدرج', time: at(t,14,0), settled:false }] },
-      { id: C.uid(), name: 'موظف (تجريبي)', role: 'موظف', entries: [
-        { id: C.uid(), amount: 200, note: 'سلفة من الدرج', time: at(t,12,0), settled:false }] }
-    ],
-    suppliers: [
-      { id: C.uid(), name: 'مورد دهانات (تجريبي)', entries: [
-        { id: C.uid(), kind:'goods', amount: 8000, note:'بضاعة — فاتورة تجريبية', photoId:'', time: at(y,12,0) },
-        { id: C.uid(), kind:'goods', amount: 2000, note:'بضاعة إضافية (تجريبي)', photoId:'', time: at(t,10,0) },
-        { id: C.uid(), kind:'paid', amount: 6500, note:'دفعة من الدرج (تجريبي)', photoId:'', time: at(t,13,0) }] }
-    ]
-  };
-}
 let state;
-const freshState = () => ({ version: 1, demo: false, days: [], persons: [], suppliers: [] });
+const freshState = () => ({ version: 1, days: [], persons: [], suppliers: [] });
 try { state = JSON.parse(localStorage.getItem(LS_KEY)) || freshState(); } catch(e) { state = freshState(); }
+/* نسخة مستقرة حقيقية: أي علم قديم يتشال، وسجلات صاحب الفون نفسها لا تُمس */
+if (state && typeof state === 'object') delete state.demo;
 const save = () => { try { localStorage.setItem(LS_KEY, JSON.stringify(state)); } catch(e) { toast('مساحة الحفظ ممتلئة — نزّل نسخة JSON من الإعدادات'); } };
 save();
 const curDay = () => state.days.find(d => !d.closed) || null;
@@ -74,8 +44,14 @@ function compressPhoto(file) { return new Promise((res, rej) => {
 
 /* ---------- تنقل وشاشات ---------- */
 let route = { name: 'home' };
-const TABS = [ ['home','⌂','الرئيسية'], ['movements','☰','الحركات'], ['memos','✎','مذكرات'],
-               ['archive','▦','أرشيف'], ['settings','⚙','إعدادات'] ];
+/* أيقونات تنقل مرسومة بعائلة واحدة: نفس السمك والمقاس، لا إيموجي ولا رموز متفاوتة */
+const svgIcon = paths => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`;
+const TABS = [
+  ['home', svgIcon('<path d="M4 11.5 12 4l8 7.5"/><path d="M6.5 9.5V20h11V9.5"/><path d="M10 20v-5h4v5"/>'), 'الرئيسية'],
+  ['movements', svgIcon('<path d="M8 6h12M8 12h12M8 18h12"/><path d="M4 6h.01M4 12h.01M4 18h.01"/>'), 'الحركات'],
+  ['memos', svgIcon('<path d="M5 4h11l3 3v13H5z"/><path d="M16 4v3h3"/><path d="M8.5 12h7M8.5 16h5"/>'), 'مذكرات'],
+  ['archive', svgIcon('<rect x="4" y="4" width="16" height="5" rx="1.5"/><path d="M5.5 9v10h13V9"/><path d="M10 13h4"/>'), 'أرشيف'],
+  ['settings', svgIcon('<circle cx="12" cy="12" r="3.2"/><path d="M12 3.5v3M12 17.5v3M3.5 12h3M17.5 12h3M6 6l2.1 2.1M15.9 15.9 18 18M18 6l-2.1 2.1M8.1 15.9 6 18"/>'), 'إعدادات'] ];
 function go(name, params = {}, opts = {}) { route = { name, ...params }; render(); $('#view').scrollTop = 0;
   if (!opts.silent) cue('nav'); }
 function render() {
@@ -112,11 +88,49 @@ const closeSheet = (silent) => { if ($('#sheetRoot').innerHTML && !silent) cue('
 function vHome(v) {
   const d = curDay();
   if (!d || d.pendingStart) {
-    v.innerHTML = `<div class="card drawer-card" style="text-align:center;padding:30px 16px">
-      <div style="font-size:52px">🗄️</div><h2 class="screen">يومية جديدة جاهزة</h2>
-      <p class="note-line">رصيد الدرج البايت هيبقى افتتاحي اليومية.</p>
-      <button class="btn gold block" id="startBtn">ابدأ اليومية</button></div>`;
-    $('#startBtn').onclick = () => go('start'); return;
+    const closed = state.days.filter(x => x.closed);
+    const lastClosed = closed[closed.length - 1];
+    const peopleOpen = state.persons.reduce((sum, x) => sum + C.personBalance(x), 0);
+    const suppliersOpen = state.suppliers.reduce((sum, x) => sum + C.supplierBalance(x).remaining, 0);
+    v.innerHTML = `<section class="start-panel">
+        <div class="start-head">
+          <img src="icons/icon-192.png?v=11" alt="" class="start-icon">
+          <div class="start-copy"><h2 class="screen">يومية جديدة</h2>
+            <p>${dateAr(todayStr())}</p></div>
+          <button class="btn gold start-key" id="startBtn">ابدأ اليومية</button>
+        </div>
+        <div class="start-facts">
+          <div><span>الافتتاحي</span><b>${d ? C.fmt(d.opening) + ' جنيه' : 'يُحدد عند البدء'}</b></div>
+          <div><span>آخر إقفال</span><b>${lastClosed ? C.fmt(lastClosed.counted ?? 0) + ' جنيه' : 'لا يوجد بعد'}</b></div>
+          <div><span>أيام مقفولة</span><b dir="ltr">${closed.length}</b></div>
+        </div>
+      </section>
+      <div class="quick start-quick">
+        <button id="qMemos"><span>${svgIcon('<path d="M5 4h11l3 3v13H5z"/><path d="M16 4v3h3"/><path d="M8.5 12h7M8.5 16h5"/>')}</span>مذكرات</button>
+        <button id="qArchive"><span>${svgIcon('<rect x="4" y="4" width="16" height="5" rx="1.5"/><path d="M5.5 9v10h13V9"/><path d="M10 13h4"/>')}</span>أرشيف</button>
+        <button id="qCalc"><span>${svgIcon('<rect x="5" y="3.5" width="14" height="17" rx="2"/><path d="M8.5 7.5h7M8.5 12h.01M12 12h.01M15.5 12h.01M8.5 16h.01M12 16h.01M15.5 16h.01"/>')}</span>حاسبة</button>
+        <button id="qSettings"><span>${svgIcon('<circle cx="12" cy="12" r="3.2"/><path d="M12 3.5v3M12 17.5v3M3.5 12h3M17.5 12h3M6 6l2.1 2.1M15.9 15.9 18 18M18 6l-2.1 2.1M8.1 15.9 6 18"/>')}</span>إعدادات</button>
+      </div>
+      <div class="bento start-summary">
+        <button type="button" class="bento-stat" id="sumMemos"><span>مذكرات مفتوحة</span>
+          <b dir="ltr">${C.fmt(peopleOpen)}</b><small>${state.persons.length} شخص · اضغط للفتح</small></button>
+        <button type="button" class="bento-stat" id="sumSuppliers"><span>باقي موردين</span>
+          <b dir="ltr">${C.fmt(suppliersOpen)}</b><small>${state.suppliers.length} مورد · اضغط للفتح</small></button>
+      </div>
+      <div class="row spread start-last-head"><b>آخر الأيام المقفولة</b>
+        <button class="chip" id="sumArchive">الأرشيف</button></div>
+      ${closed.slice(-3).reverse().map(x => `<div class="kv start-last-row">
+        <span>${dateAr(x.date)}</span><b>${C.fmt(x.counted ?? 0)} جنيه</b></div>`).join('')
+        || '<div class="empty start-empty">لسه مفيش يوم مقفول</div>'}`;
+    $('#sumMemos').onclick = () => go('memos');
+    $('#sumSuppliers').onclick = () => go('memos');
+    $('#sumArchive').onclick = () => go('archive');
+    $('#startBtn').onclick = () => go('start');
+    $('#qMemos').onclick = () => go('memos');
+    $('#qArchive').onclick = () => go('archive');
+    $('#qCalc').onclick = () => go('calc');
+    $('#qSettings').onclick = () => go('settings');
+    return;
   }
   const t = C.dayTotals(d);
   const stale = d.date !== todayStr()
@@ -712,20 +726,28 @@ function backupStatusHtml() {
   const when = !last ? 'لسه ما نزّلتش نسخة JSON خالص'
     : days === 0 ? 'آخر نسخة JSON نزلت النهارده'
     : 'آخر نسخة JSON من ' + days + (days === 1 ? ' يوم' : ' أيام');
-  return '💾 الحفظ فوري على هذا الفون. ' + when +
-    '. نسخ Google Drive التلقائي <b>لم يُفعّل بعد</b> — نزّل نسخة JSON بانتظام واحفظها بره الفون.';
+  return `<span class="backup-dot ${last ? 'ok' : ''}"></span>
+    <span class="backup-copy"><b>${when}</b><small>الحفظ على الفون · Drive التلقائي غير مفعّل</small></span>`;
 }
 function vSettings(v) {
+  const row = (icon, title, sub) => `<span class="set-ic">${svgIcon(icon)}</span>
+    <span class="set-copy"><b>${title}</b><small>${sub}</small></span><span class="set-chev">‹</span>`;
   v.innerHTML = `<h2 class="screen">إعدادات</h2>
-    <div class="warn">${backupStatusHtml()}</div>
-    <div class="card" style="margin-top:12px">
-      <button class="btn block" id="setHelp">؟ مساعدة ودعم</button>
-      <button class="btn block" id="setBackup" style="margin-top:9px">⬇ تنزيل نسخة JSON (بيانات + صور)</button>
-      <label class="btn block" style="margin-top:9px">⬆ استعادة نسخة JSON
+    <div class="backup-status">${backupStatusHtml()}
+      <button class="mini-help" id="backupHelp" aria-label="شرح النسخ الاحتياطي">؟</button></div>
+    <div class="settings-list">
+      <button class="set-row" id="setHelp">${row('<circle cx="12" cy="12" r="9"/><path d="M9.8 9.2a2.4 2.4 0 1 1 3.4 2.2c-.8.35-1.2.8-1.2 1.8"/><path d="M12 17h.01"/>', 'مساعدة ودعم', 'شرح كل خطوة في مكانها')}</button>
+      <button class="set-row" id="setBackup">${row('<path d="M12 4v10"/><path d="m7.5 10.5 4.5 4.5 4.5-4.5"/><path d="M5 19.5h14"/>', 'تنزيل نسخة JSON', 'البيانات والصور في ملف واحد')}</button>
+      <label class="set-row">${row('<path d="M12 14V4"/><path d="m7.5 8.5 4.5-4.5 4.5 4.5"/><path d="M5 19.5h14"/>', 'استعادة نسخة JSON', 'اختر ملف نسخة محفوظة')}
         <input type="file" accept="application/json" id="setRestore" hidden></label>
-      <button class="btn danger block" id="setClear" style="margin-top:9px">مسح كل البيانات وبدء يومية فاضية</button>
     </div>
-    <p class="note-line">يومية الشال — درج نقدية مستقل عن برامج الحسابات. النسخة ${APP_VERSION} المستقرة للفون.</p>`;
+    <button class="set-row danger-row" id="setClear">${row('<path d="M5 7h14M10 7V4.5h4V7M7 7l1 13h8l1-13"/><path d="M10.5 11v5M13.5 11v5"/>', 'مسح كل البيانات', 'وبدء يومية فاضية')}</button>
+    <div class="settings-list settings-data">
+      <div class="set-row static"><span class="set-copy"><b>أيام مسجلة</b><small>مفتوحة ومقفولة</small></span><b dir="ltr">${state.days.length}</b></div>
+      <div class="set-row static"><span class="set-copy"><b>أشخاص وموردون</b><small>في المذكرات والتسويات</small></span><b dir="ltr">${state.persons.length} / ${state.suppliers.length}</b></div>
+    </div>
+    <p class="settings-foot">يومية الشال · النسخة ${APP_VERSION}</p>`;
+  $('#backupHelp').onclick = helpSheet;
   $('#setHelp').onclick = helpSheet;
   $('#setBackup').onclick = async () => {
     const photos = await photoAll();
@@ -738,7 +760,7 @@ function vSettings(v) {
   $('#setRestore').onchange = async e => { const f = e.target.files[0]; if (!f) return;
     try { const data = JSON.parse(await f.text());
       if (!data.state || !Array.isArray(data.state.days)) throw new Error('bad');
-      state = data.state; save();
+      state = data.state; delete state.demo; save();
       for (const [id, src] of Object.entries(data.photos || {})) await photoPut(id, src);
       toast('اتستعادت النسخة'); go('home');
     } catch(err) { toast('الملف مش نسخة صالحة ليومية الشال'); } };
@@ -939,37 +961,19 @@ $('#view').addEventListener('scroll', e => {
   });
 }, { passive: true });
 const soundBtn = $('#soundBtn');
-const paintSound = () => { soundBtn.textContent = soundOn ? '🔊' : '🔇';
+const paintSound = () => { soundBtn.innerHTML = svgIcon(soundOn
+    ? '<path d="M4 10v4h3.5L12 18V6l-4.5 4H4z"/><path d="M15.5 9.5a4 4 0 0 1 0 5M18 7a7.5 7.5 0 0 1 0 10"/>'
+    : '<path d="M4 10v4h3.5L12 18V6l-4.5 4H4z"/><path d="m16 10 5 5M21 10l-5 5"/>');
   soundBtn.setAttribute('aria-pressed', String(soundOn));
   soundBtn.title = soundOn ? 'الصوت شغال — اضغط للكتم' : 'الصوت مكتوم — اضغط للتشغيل'; };
 soundBtn.onclick = () => { soundOn = !soundOn;
   localStorage.setItem('yawmiya-sound', soundOn ? 'on' : 'off'); paintSound(); if (soundOn) cue('success'); };
 function paintBadge() { const b = $('#versionBadge'); if (!b) return;
-  b.textContent = (state.demo ? 'تجريبي · ' : '') + 'نسخة ' + APP_VERSION; }
+  b.textContent = 'نسخة ' + APP_VERSION; }
 paintBadge();
-/* ترحيل من التجريبي للمستقرة: البيانات الوهمية على الفون لا تُمسح إلا باختيار محمد */
-function demoMigrationSheet() {
-  if (!state.demo || localStorage.getItem('yawmiya-stable-choice')) return;
-  sheet(`<h3>🗄️ يومية الشال — النسخة ${APP_VERSION} المستقرة</h3>
-    <p class="note-line">البيانات اللي على الفون دلوقتي تجريبية وهمية.
-      تبدأ حقيقي فاضي من بوابة الرصيد الافتتاحي، ولا تكمل تجربة شوية؟</p>
-    <div class="sheet-actions" style="display:flex;flex-direction:column;gap:9px;margin-top:14px">
-      <button class="btn gold block" id="migFresh">ابدأ حقيقي فاضي</button>
-      <button class="btn block" id="migKeep">أكمل بالبيانات التجريبية مؤقتًا</button>
-    </div>`);
-  let locked = false;
-  $('#migFresh').onclick = () => { if (locked) return; locked = true;
-    state = freshState(); save();
-    localStorage.setItem('yawmiya-stable-choice', 'fresh');
-    closeSheet(true); paintBadge(); go('start'); };
-  $('#migKeep').onclick = () => { if (locked) return; locked = true;
-    localStorage.setItem('yawmiya-stable-choice', 'keep-demo');
-    closeSheet(); paintBadge(); };
-}
 paintSound();
 $('#helpBtn').onclick = () => { cue('help'); helpSheet(); };
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
   navigator.serviceWorker.register('sw.js').catch(() => {});
 }
 render();
-demoMigrationSheet();
