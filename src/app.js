@@ -3,7 +3,7 @@ const C = window.YawmiyaCore;
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const LS_KEY = 'yawmiyat-elshall-v1';
-const APP_VERSION = '11'; /* ترقيم النسخ: كل تحديث منشور يزيد الرقم، وأحدث نسخة هي مرجع التطوير */
+const APP_VERSION = '12'; /* ترقيم النسخ: كل تحديث منشور يزيد الرقم، وأحدث نسخة هي مرجع التطوير */
 const todayStr = () => new Date().toLocaleDateString('en-CA');
 const dateAr = d => new Date(d + 'T12:00').toLocaleDateString('ar-EG-u-nu-latn', { weekday:'long', day:'numeric', month:'long', year:'numeric' });
 const timeAr = iso => new Date(iso).toLocaleTimeString('ar-EG-u-nu-latn', { hour:'numeric', minute:'2-digit' });
@@ -13,7 +13,9 @@ const freshState = () => ({ version: 1, days: [], persons: [], suppliers: [] });
 try { state = JSON.parse(localStorage.getItem(LS_KEY)) || freshState(); } catch(e) { state = freshState(); }
 /* نسخة مستقرة حقيقية: أي علم قديم يتشال، وسجلات صاحب الفون نفسها لا تُمس */
 if (state && typeof state === 'object') delete state.demo;
-const save = () => { try { localStorage.setItem(LS_KEY, JSON.stringify(state)); } catch(e) { toast('مساحة الحفظ ممتلئة — نزّل نسخة JSON من الإعدادات'); } };
+let driveSuppress = false;
+const save = () => { try { localStorage.setItem(LS_KEY, JSON.stringify(state)); } catch(e) { toast('مساحة الحفظ ممتلئة — نزّل نسخة JSON من الإعدادات'); }
+  if (!driveSuppress && window.__yawmiyaDriveOnSave) window.__yawmiyaDriveOnSave(); };
 save();
 const curDay = () => state.days.find(d => !d.closed) || null;
 
@@ -710,7 +712,7 @@ const HELP = [
   ['مذكرات وتسويات', 'دفعات الشركاء والموظفين من الدرج تُحفظ في مذكرتهم وتُصفى وقت ما تحب. المورد غير المنتظم: إجمالي بضاعة ناقص المدفوع والباقي مذكرة باسمه، مع ملف صور فواتيره.'],
   ['صور الفواتير', 'صوّر فاتورة المورد أو الشراء المباشر مع إدخال المبلغ، وهتلاقيها في ملف المورد.'],
   ['المشاركة', 'ملخص اليومية أو التسوية يُشارك ملف PDF فقط مع سطر تعريفي قصير — ينفع واتساب.'],
-  ['الحفظ والنسخ', 'الحفظ فوري على الفون. من الإعدادات تنزّل نسخة JSON (بيانات + صور) وتستعيدها، وآخر نسخة منزّلة باينة هناك. نسخ Drive التلقائي لم يُفعّل بعد — نزّل نسخة JSON بانتظام واحفظها بره الفون.'],
+  ['الحفظ والنسخ', 'الحفظ فوري على الفون. من الإعدادات تنزّل نسخة JSON (بيانات + صور) وتستعيدها، وآخر نسخة منزّلة باينة هناك. النسخ التلقائي على Google Drive من الإعدادات: مجلد «يومية الشال - نسخ احتياطية» ومساره مكتوب هناك، وآخر نسخة ناجحة باينة. النسخ يشتغل والتطبيق مفتوح، وJSON اليدوي يفضل خطة بديلة.'],
   ['الرصيد الافتتاحي', 'كارت «افتتاحي» في الرئيسية بوابة: اضغطه في أي وقت لتعديل رصيد الدرج البايت، والمتوقع يتظبط فورًا من غير ما يمس الحركات.'],
   ['دعم', 'لو الشاشة اتقصت أو الزر اتغطى بلوحة المفاتيح على فونك، صوّر الشاشة وابعتها — ده أهم اختبار للنموذج.']
 ];
@@ -721,13 +723,16 @@ function helpSheet() {
   $('#helpOk').onclick = () => closeSheet();
 }
 function backupStatusHtml() {
-  const last = localStorage.getItem('yawmiya-last-backup');
-  const days = last ? Math.floor((Date.now() - new Date(last).getTime()) / 864e5) : null;
-  const when = !last ? 'لسه ما نزّلتش نسخة JSON خالص'
-    : days === 0 ? 'آخر نسخة JSON نزلت النهارده'
-    : 'آخر نسخة JSON من ' + days + (days === 1 ? ' يوم' : ' أيام');
-  return `<span class="backup-dot ${last ? 'ok' : ''}"></span>
-    <span class="backup-copy"><b>${when}</b><small>الحفظ على الفون · Drive التلقائي غير مفعّل</small></span>`;
+  const cfg = driveCfg();
+  const lastJson = localStorage.getItem('yawmiya-last-backup');
+  if (driveBusy) return `<span class="backup-dot"></span><span class="backup-copy"><b>جارٍ النسخ إلى Google Drive…</b><small>${esc(YawmiyaDrive.FOLDER_NAME)}</small></span>`;
+  if (driveError) return `<span class="backup-dot"></span><span class="backup-copy"><b>النسخ التلقائي محتاج خطوة</b><small>${esc(driveError)}</small></span>`;
+  if (cfg.enabled && cfg.lastBackupAt) return `<span class="backup-dot ok"></span>
+    <span class="backup-copy"><b>آخر نسخة ناجحة ${esc(new Date(cfg.lastBackupAt).toLocaleString('ar-EG-u-nu-latn'))}</b>
+    <small>${esc(cfg.lastFile || YawmiyaDrive.FOLDER_NAME)}</small></span>`;
+  if (cfg.enabled) return `<span class="backup-dot"></span><span class="backup-copy"><b>النسخ التلقائي مفعّل</b><small>لسه ما اترفعتش نسخة — سجّل دخول Google</small></span>`;
+  return `<span class="backup-dot ${lastJson ? 'ok' : ''}"></span>
+    <span class="backup-copy"><b>النسخ التلقائي غير مفعّل</b><small>${lastJson ? 'آخر نسخة JSON محفوظة يدويًا' : 'فعّله من تحت لحماية بياناتك'}</small></span>`;
 }
 function vSettings(v) {
   const row = (icon, title, sub) => `<span class="set-ic">${svgIcon(icon)}</span>
@@ -735,6 +740,7 @@ function vSettings(v) {
   v.innerHTML = `<h2 class="screen">إعدادات</h2>
     <div class="backup-status">${backupStatusHtml()}
       <button class="mini-help" id="backupHelp" aria-label="شرح النسخ الاحتياطي">؟</button></div>
+    <div class="drive-panel" id="drivePanel">${drivePanelHtml()}</div>
     <div class="settings-list">
       <button class="set-row" id="setHelp">${row('<circle cx="12" cy="12" r="9"/><path d="M9.8 9.2a2.4 2.4 0 1 1 3.4 2.2c-.8.35-1.2.8-1.2 1.8"/><path d="M12 17h.01"/>', 'مساعدة ودعم', 'شرح كل خطوة في مكانها')}</button>
       <button class="set-row" id="setBackup">${row('<path d="M12 4v10"/><path d="m7.5 10.5 4.5 4.5 4.5-4.5"/><path d="M5 19.5h14"/>', 'تنزيل نسخة JSON', 'البيانات والصور في ملف واحد')}</button>
@@ -748,6 +754,7 @@ function vSettings(v) {
     </div>
     <p class="settings-foot">يومية الشال · النسخة ${APP_VERSION}</p>`;
   $('#backupHelp').onclick = helpSheet;
+  bindDrivePanel();
   $('#setHelp').onclick = helpSheet;
   $('#setBackup').onclick = async () => {
     const photos = await photoAll();
@@ -759,14 +766,219 @@ function vSettings(v) {
   };
   $('#setRestore').onchange = async e => { const f = e.target.files[0]; if (!f) return;
     try { const data = JSON.parse(await f.text());
-      if (!data.state || !Array.isArray(data.state.days)) throw new Error('bad');
-      state = data.state; delete state.demo; save();
+      validateYawmiyaBackup(data);
+      state = data.state; delete state.demo; driveSuppress = true; save(); driveSuppress = false;
       for (const [id, src] of Object.entries(data.photos || {})) await photoPut(id, src);
-      toast('اتستعادت النسخة'); go('home');
+      toast('اتستعادت النسخة'); driveSchedule(); go('home');
     } catch(err) { toast('الملف مش نسخة صالحة ليومية الشال'); } };
   $('#setClear').onclick = () => { if (!confirm('مسح كل البيانات وبدء يومية فاضية؟')) return;
     state = freshState(); save(); go('start'); };
 }
+
+/* ---------- النسخ التلقائي على Google Drive ---------- */
+let driveBusy = false, driveError = '', driveFiles = [], driveCandidate = null;
+let driveToken = null, driveTokenExp = 0, gisLoading = null;
+function driveCfg() {
+  const base = { clientId: YawmiyaDrive.DEFAULT_CLIENT_ID, enabled: false, folderId: '',
+    lastBackupAt: '', lastFile: '', lastHash: '', lastDaily: '', pending: false };
+  try { return Object.assign(base, JSON.parse(localStorage.getItem(YawmiyaDrive.CFG_KEY) || '{}')); }
+  catch (e) { return base; }
+}
+function driveSaveCfg(cfg) { try { localStorage.setItem(YawmiyaDrive.CFG_KEY, JSON.stringify(cfg)); } catch (e) {} }
+function validateYawmiyaBackup(data) {
+  if (!data || data.app !== 'yawmiyat-elshall' || !data.state || !Array.isArray(data.state.days) ||
+      !Array.isArray(data.state.persons) || !Array.isArray(data.state.suppliers)) throw new Error('bad');
+  const movements = data.state.days.reduce((n, d) => n + (Array.isArray(d.movements) ? d.movements.length : 0), 0);
+  return { days: data.state.days.length, movements, persons: data.state.persons.length,
+    suppliers: data.state.suppliers.length, photos: Object.keys(data.photos || {}).length };
+}
+async function backupPayloadText() {
+  const photos = await photoAll();
+  return JSON.stringify({ app: 'yawmiyat-elshall', exportedAt: new Date().toISOString(), state, photos });
+}
+function loadGis() {
+  if (window.google && google.accounts && google.accounts.oauth2) return Promise.resolve();
+  if (gisLoading) return gisLoading;
+  gisLoading = new Promise((ok, no) => {
+    const sc = document.createElement('script');
+    sc.src = 'https://accounts.google.com/gsi/client'; sc.async = true; sc.defer = true;
+    sc.onload = () => ok();
+    sc.onerror = () => { gisLoading = null; no(Error('تعذّر تحميل تسجيل دخول Google؛ تحقق من الإنترنت')); };
+    document.head.appendChild(sc);
+  });
+  return gisLoading;
+}
+function driveRequestToken(interactive) {
+  const cfg = driveCfg();
+  if (driveToken && Date.now() < driveTokenExp - 30000) return Promise.resolve(driveToken);
+  if (!YawmiyaDrive.validClientId(cfg.clientId)) return Promise.reject(Error('إعداد Google غير جاهز'));
+  return loadGis().then(() => new Promise((ok, no) => {
+    const client = google.accounts.oauth2.initTokenClient({ client_id: cfg.clientId, scope: YawmiyaDrive.SCOPE,
+      callback: r => {
+        if (r && r.access_token) { driveToken = r.access_token; driveTokenExp = Date.now() + ((r.expires_in || 3600) * 1000); ok(driveToken); }
+        else no(Error('لم يكتمل تسجيل دخول Google'));
+      },
+      error_callback: () => no(Error(interactive ? 'لم يكتمل تسجيل دخول Google أو أُلغي'
+        : 'جلسة Google غير متاحة تلقائيًا؛ افتح الإعدادات وسجّل الدخول')) });
+    client.requestAccessToken({ prompt: interactive ? '' : 'none' });
+  }));
+}
+const driveClient = YawmiyaDrive.createClient({ fetch: (...a) => fetch(...a),
+  getToken: interactive => driveRequestToken(interactive),
+  onAuthError: () => { driveToken = null; driveTokenExp = 0; } });
+async function driveEnsureFolder(interactive) {
+  const cfg = driveCfg();
+  if (cfg.folderId) {
+    try {
+      const f = await driveClient.apiJson('https://www.googleapis.com/drive/v3/files/' +
+        encodeURIComponent(cfg.folderId) + '?fields=id,name,trashed', { interactive });
+      if (f && f.id && !f.trashed && f.name === YawmiyaDrive.FOLDER_NAME) {
+        await driveClient.ensureIndex(cfg.folderId, interactive); return cfg.folderId;
+      }
+    } catch (e) { if (e.code === 'DRIVE_AUTH' || e.code === 'DRIVE_OFFLINE') throw e; }
+  }
+  let folder = await driveClient.findFolder(interactive);
+  if (!folder) folder = await driveClient.createFolder(interactive);
+  const next = driveCfg(); next.folderId = folder.id; driveSaveCfg(next);
+  await driveClient.ensureIndex(folder.id, interactive);
+  return folder.id;
+}
+async function driveBackupNow(opts = {}) {
+  const cfg = driveCfg();
+  if (!cfg.enabled) { if (opts.manual) throw Error('فعّل النسخ التلقائي أولًا'); return { skipped: 'disabled' }; }
+  if (navigator.onLine === false) {
+    cfg.pending = true; driveSaveCfg(cfg); driveError = 'في انتظار الإنترنت — بياناتك على الفون محفوظة';
+    if (route.name === 'settings') render();
+    if (opts.manual) throw Error(driveError);
+    return { skipped: 'offline' };
+  }
+  if (driveBusy) return { skipped: 'busy' };
+  driveBusy = true; driveError = '';
+  if (route.name === 'settings') render();
+  try {
+    driveSuppress = true; save(); driveSuppress = false;
+    const text = await backupPayloadText();
+    validateYawmiyaBackup(JSON.parse(text));
+    const hash = await YawmiyaDrive.hashText(text);
+    if (!opts.force && hash === cfg.lastHash) {
+      cfg.pending = false; cfg.lastDaily = YawmiyaDrive.dayKey(); driveSaveCfg(cfg);
+      return { skipped: 'unchanged' };
+    }
+    const folderId = await driveEnsureFolder(!!opts.interactive);
+    const name = YawmiyaDrive.fileName(opts.kind);
+    const up = await driveClient.uploadText(folderId, name, text, 'application/json',
+      'نسخة احتياطية من تطبيق يومية الشال — ' + new Date().toLocaleString('ar-EG-u-nu-latn'), !!opts.interactive);
+    const next = driveCfg();
+    next.lastBackupAt = new Date().toISOString(); next.lastFile = up.name || name;
+    next.lastHash = hash; next.pending = false; next.lastDaily = YawmiyaDrive.dayKey();
+    driveSaveCfg(next);
+    toast('اتنسخت على Google Drive');
+    return { ok: true, file: next.lastFile };
+  } catch (e) {
+    const next = driveCfg(); next.pending = true; driveSaveCfg(next);
+    driveError = e.message || String(e);
+    if (opts.manual) throw e;
+    return { error: driveError };
+  } finally {
+    driveBusy = false;
+    if (route.name === 'settings') render();
+  }
+}
+const driveScheduler = YawmiyaDrive.createScheduler(() => driveBackupNow({ reason: 'change' }), 15000);
+function driveSchedule() {
+  const cfg = driveCfg();
+  if (!cfg.enabled) return;
+  cfg.pending = true; driveSaveCfg(cfg); driveScheduler.schedule();
+}
+window.__yawmiyaDriveOnSave = driveSchedule;
+window.addEventListener('online', () => { if (driveCfg().enabled && driveCfg().pending) driveScheduler.now(); });
+async function driveDailyCheck() {
+  const cfg = driveCfg();
+  if (!cfg.enabled) return;
+  if (cfg.pending || cfg.lastDaily !== YawmiyaDrive.dayKey()) await driveBackupNow({ reason: 'open' });
+}
+function drivePanelHtml() {
+  const cfg = driveCfg();
+  const files = driveFiles.length ? `<div class="drive-files">` + driveFiles.map(f =>
+    `<div class="drive-file"><span dir="ltr">${esc(f.name)}</span>
+     <small>${f.createdTime ? esc(new Date(f.createdTime).toLocaleString('ar-EG-u-nu-latn')) : ''}</small>
+     <button class="drive-mini" data-drive-preview="${esc(f.id)}">معاينة واستعادة</button></div>`).join('') + `</div>` : '';
+  const candidate = driveCandidate ? `<div class="drive-candidate">
+      <b>معاينة الاستعادة</b>
+      <small dir="ltr">${esc(driveCandidate.name)}</small>
+      <span>${driveCandidate.preview.days} يوم · ${driveCandidate.preview.movements} حركة · ${driveCandidate.preview.photos} صورة</span>
+      <span>قبل الاستبدال هتترفع نسخة أمان من بياناتك الحالية؛ لو فشلت تتوقف الاستعادة.</span>
+      <div class="drive-actions"><button class="drive-mini gold" id="driveRestoreConfirm">تأكيد الاستعادة</button>
+      <button class="drive-mini" id="driveRestoreCancel">إلغاء</button></div></div>` : '';
+  return `<div class="drive-head"><b>النسخ التلقائي على Google Drive</b>
+      <label class="drive-switch"><input type="checkbox" id="driveEnabled" ${cfg.enabled ? 'checked' : ''}><span></span></label></div>
+    <div class="drive-path"><span>المسار المعروف</span><b dir="ltr">${esc(YawmiyaDrive.PATH_TEXT)}</b></div>
+    <div class="drive-actions">
+      <button class="drive-mini gold" id="driveConnect">تسجيل دخول Google</button>
+      <button class="drive-mini" id="driveNow">انسخ الآن</button>
+      <button class="drive-mini" id="driveList">نسخ Drive والاستعادة</button>
+      <button class="drive-mini" id="driveDisconnect">قطع الاتصال</button>
+    </div>${files}${candidate}`;
+}
+function bindDrivePanel() {
+  const on = $('#driveEnabled'); if (!on) return;
+  on.onchange = () => {
+    const cfg = driveCfg(); cfg.enabled = on.checked; driveSaveCfg(cfg); driveError = '';
+    render(); if (on.checked) driveSchedule();
+  };
+  $('#driveConnect').onclick = async () => {
+    try {
+      const cfg = driveCfg(); cfg.enabled = true; driveSaveCfg(cfg);
+      await driveRequestToken(true); await driveEnsureFolder(true);
+      await driveBackupNow({ manual: true, interactive: true });
+    } catch (e) { driveError = e.message; render(); }
+  };
+  $('#driveNow').onclick = async () => {
+    try { await driveBackupNow({ manual: true, interactive: true, force: true }); }
+    catch (e) { driveError = e.message; render(); }
+  };
+  $('#driveList').onclick = async () => {
+    try {
+      const folderId = await driveEnsureFolder(true);
+      driveFiles = await driveClient.listBackups(folderId, true);
+      driveError = driveFiles.length ? '' : 'لسه مفيش نسخ على Drive — اضغط «انسخ الآن»';
+      render();
+    } catch (e) { driveError = e.message; render(); }
+  };
+  $('#driveDisconnect').onclick = () => {
+    if (driveToken && window.google && google.accounts && google.accounts.oauth2)
+      google.accounts.oauth2.revoke(driveToken, () => {});
+    driveToken = null; driveTokenExp = 0;
+    const cfg = driveCfg(); cfg.enabled = false; driveSaveCfg(cfg);
+    driveFiles = []; driveCandidate = null; driveError = ''; render();
+    toast('اتقطع اتصال Google Drive');
+  };
+  document.querySelectorAll('[data-drive-preview]').forEach(b => b.onclick = async () => {
+    try {
+      const f = driveFiles.find(x => x.id === b.dataset.drivePreview);
+      const text = await driveClient.downloadText(f.id, true);
+      const data = JSON.parse(text);
+      driveCandidate = { id: f.id, name: f.name, data, preview: validateYawmiyaBackup(data) };
+      driveError = ''; render();
+    } catch (e) { driveCandidate = null; driveError = 'الملف مش نسخة صالحة ليومية الشال'; render(); }
+  });
+  const cancel = $('#driveRestoreCancel');
+  if (cancel) cancel.onclick = () => { driveCandidate = null; render(); };
+  const confirmBtn = $('#driveRestoreConfirm');
+  if (confirmBtn) confirmBtn.onclick = async () => {
+    if (!driveCandidate) return;
+    try {
+      await driveBackupNow({ manual: true, interactive: true, force: true, kind: 'safety' });
+      state = driveCandidate.data.state; delete state.demo;
+      driveSuppress = true; save(); driveSuppress = false;
+      for (const [id, src] of Object.entries(driveCandidate.data.photos || {})) await photoPut(id, src);
+      driveCandidate = null; driveFiles = [];
+      toast('اتستعادت النسخة من Google Drive');
+      driveSchedule(); go('home');
+    } catch (e) { driveError = 'ما تمتش الاستعادة: ' + e.message; render(); }
+  };
+}
+
 function downloadBlob(blob, name) {
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
   document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 400);
@@ -977,3 +1189,4 @@ if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
   navigator.serviceWorker.register('sw.js').catch(() => {});
 }
 render();
+setTimeout(driveDailyCheck, 2500);

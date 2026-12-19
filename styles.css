@@ -556,3 +556,27 @@ h2.screen{font-size:18px;font-weight:700;margin:0 0 10px}
 .settings-data{margin-top:10px}
 .set-row.static{cursor:default}
 .set-row.static>b{font-size:16px;font-variant-numeric:tabular-nums}
+
+/* النسخ التلقائي: مسار معروف ومفاتيح صغيرة */
+.drive-panel{background:var(--panel);border:1px solid var(--line);border-radius:17px;padding:12px;margin-bottom:10px}
+.drive-head{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.drive-head b{font-size:15.5px;font-weight:800}
+.drive-switch{position:relative;width:48px;height:44px;flex:0 0 48px;display:flex;align-items:center}
+.drive-switch input{position:absolute;opacity:0;width:48px;height:44px;margin:0;cursor:pointer}
+.drive-switch span{width:46px;height:27px;border-radius:999px;background:#3a2f1d;border:1px solid var(--line);position:relative;transition:.18s}
+.drive-switch span:after{content:"";position:absolute;top:3px;right:3px;width:19px;height:19px;border-radius:50%;background:#cdbd97;transition:.18s}
+.drive-switch input:checked+span{background:rgba(212,164,55,.35);border-color:var(--gold)}
+.drive-switch input:checked+span:after{transform:translateX(-19px);background:var(--gold2)}
+.drive-path{display:flex;flex-direction:column;gap:2px;margin:8px 0 10px;line-height:1.4}
+.drive-path span{font-size:12px;font-weight:700;color:#cdbd97}
+.drive-path b{font-size:12.5px;font-weight:700;text-align:left;overflow-wrap:anywhere}
+.drive-actions{display:flex;flex-wrap:wrap;gap:7px}
+.drive-mini{min-height:44px;padding:7px 11px;border-radius:12px;border:1px solid var(--line);background:var(--panel2);color:var(--ink);font-family:inherit;font-size:13.5px;font-weight:800;cursor:pointer}
+.drive-mini.gold{background:rgba(212,164,55,.18);border-color:var(--gold);color:var(--gold2)}
+.drive-files{margin-top:10px;display:flex;flex-direction:column;gap:7px}
+.drive-file{display:flex;flex-direction:column;gap:3px;border:1px solid var(--line);border-radius:13px;padding:9px}
+.drive-file span{font-size:12px;text-align:left;overflow-wrap:anywhere}
+.drive-file small{color:#cdbd97;font-weight:600}
+.drive-file .drive-mini{align-self:flex-start}
+.drive-candidate{margin-top:10px;border:1px solid var(--gold);border-radius:13px;padding:10px;display:flex;flex-direction:column;gap:5px;line-height:1.45}
+.drive-candidate small{text-align:left;overflow-wrap:anywhere}
