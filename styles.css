@@ -355,7 +355,7 @@ input[type=text],input[type=number],input[type=date],select,textarea{
   min-height:48px;padding:11px 12px;font-size:17.5px}
 input.amount{font-size:32px;padding:8px}
 .chips{gap:6px;margin-top:7px}
-.chip{min-height:40px;padding:6px 11px;font-size:15px;white-space:nowrap}
+.chip{min-height:44px;padding:6px 11px;font-size:15px;white-space:nowrap}
 .seg button{min-height:46px;padding:7px 4px;font-size:15.5px;line-height:1.25}
 details summary{min-height:44px;display:flex;align-items:center}
 /* صفوف البيانات: البيان سطران كحد أقصى بلا قص، والمبلغ سطر واحد لا ينقسم */
@@ -400,16 +400,16 @@ details summary{min-height:44px;display:flex;align-items:center}
 #toast{bottom:calc(80px + env(safe-area-inset-bottom));padding:11px 13px}
 @media (max-height:560px){ /* لوحة المفاتيح مفتوحة: كل بكسل للبيانات والمفاتيح */
   #topbar{padding:5px 10px}.brand-icon{width:32px;height:32px}
-  .brand-name{font-size:17px}.icon-btn{width:40px;height:40px;flex-basis:40px}
+  .brand-name{font-size:17px}.icon-btn{width:44px;height:44px;flex-basis:44px}
   .version-badge{display:none}
   #view{padding-top:10px}
   label.fl{margin:7px 0 4px;font-size:15px}
   input.amount{font-size:27px;padding:6px;min-height:44px}
   input[type=text],input[type=number],input[type=date],select,textarea{min-height:44px;padding:9px 11px}
-  .seg button{min-height:42px}
+  .seg button{min-height:44px}
   .sheet{padding-top:10px}.sheet-handle{margin-bottom:6px}
   .tx-bar{gap:6px;padding-top:7px}.reg-btn{min-height:46px}
-  .chips{margin-top:5px}.chip{min-height:38px}
+  .chips{margin-top:5px}.chip{min-height:44px}
 }
 
 /* ===== v7: إصلاح لقطة آيفون محمد — بيان مقصوص وشريط فارغ متراكب =====
@@ -580,3 +580,26 @@ h2.screen{font-size:18px;font-weight:700;margin:0 0 10px}
 .drive-file .drive-mini{align-self:flex-start}
 .drive-candidate{margin-top:10px;border:1px solid var(--gold);border-radius:13px;padding:10px;display:flex;flex-direction:column;gap:5px;line-height:1.45}
 .drive-candidate small{text-align:left;overflow-wrap:anywhere}
+
+/* ===== v13: إصلاح لمس وقص (فحص عدّة Playwright 390 قبل/بعد، 19 ديسمبر) =====
+   العيوب: chip ارتفاعها 43px (و38 مع لوحة المفاتيح)، بيع/مصروف 42px وأزرار
+   الترويسة 40px بارتفاع لوحة المفاتيح، خانة تحديد الحركات 24px، ونص
+   «يُحدد عند البدء» مقصوص بـ… في كارت الافتتاحي. القاعدة: لا هدف لمس <44px
+   ولا نص مقصوص؛ الشكل والمفاتيح الصغيرة الأنيقة زي ما هي. */
+.chip{min-height:44px}
+.start-facts b{white-space:normal;overflow:visible;text-overflow:clip;line-height:1.35}
+.start-facts span{white-space:normal;line-height:1.35}
+.start-copy p{white-space:normal;overflow:visible;text-overflow:clip;line-height:1.4}
+/* خانة التحديد: هدف لمس 44×44 والمربع المرئي صغير في وسطه */
+.mv input[type=checkbox]{-webkit-appearance:none;appearance:none;width:44px;height:44px;
+  flex:0 0 44px;margin:-6px -8px -6px 0;background:transparent;border:0;cursor:pointer;
+  display:grid;place-content:center}
+.mv input[type=checkbox]::before{content:"";width:24px;height:24px;border-radius:7px;
+  border:1.5px solid var(--gold);background:#0d0b08;box-sizing:border-box}
+.mv input[type=checkbox]:checked::before{background:var(--gold);
+  box-shadow:inset 0 0 0 3px #0d0b08}
+@media (max-height:560px){ /* لوحة المفاتيح: الضغط في المساحات لا في أهداف اللمس */
+  .chip{min-height:44px}
+  .seg button{min-height:44px}
+  .icon-btn{width:44px;height:44px;flex-basis:44px}
+}
