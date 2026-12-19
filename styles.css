@@ -632,3 +632,9 @@ h2.screen{font-size:18px;font-weight:700;margin:0 0 10px}
   .brand-icon{width:36px;height:36px}
   .brand-name{font-size:16.5px}
 }
+
+/* أيقوناتنا الثلاثية لمفاتيح مشاركة PDF (نفس مجموعة البرتقالي، متمركزة) */
+.actico{width:28px;height:28px;object-fit:contain;flex:none;display:block;pointer-events:none;
+  filter:drop-shadow(0 2px 3px rgba(0,0,0,.4))}
+.quick .actico{width:26px;height:26px}
+.btn{min-height:44px}
