@@ -3,11 +3,12 @@ const C = window.YawmiyaCore;
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const LS_KEY = 'yawmiyat-elshall-v1';
+const APP_VERSION = '9'; /* ترقيم النسخ: كل تحديث منشور يزيد الرقم، وأحدث نسخة هي مرجع التطوير */
 const todayStr = () => new Date().toLocaleDateString('en-CA');
-const dateAr = d => new Date(d + 'T12:00').toLocaleDateString('ar-EG', { weekday:'long', day:'numeric', month:'long', year:'numeric' });
-const timeAr = iso => new Date(iso).toLocaleTimeString('ar-EG', { hour:'numeric', minute:'2-digit' });
+const dateAr = d => new Date(d + 'T12:00').toLocaleDateString('ar-EG-u-nu-latn', { weekday:'long', day:'numeric', month:'long', year:'numeric' });
+const timeAr = iso => new Date(iso).toLocaleTimeString('ar-EG-u-nu-latn', { hour:'numeric', minute:'2-digit' });
 
-/* ---------- بيانات وهمية للتجربة فقط ---------- */
+/* ---------- بيانات وهمية: للاختبار فقط، لا تُزرع في النسخة المستقرة ---------- */
 function seed() {
   const t = todayStr(), y = new Date(Date.now() - 864e5).toLocaleDateString('en-CA');
   const at = (d, h, m) => new Date(d + 'T' + String(h).padStart(2,'0') + ':' + String(m).padStart(2,'0')).toISOString();
@@ -40,7 +41,8 @@ function seed() {
   };
 }
 let state;
-try { state = JSON.parse(localStorage.getItem(LS_KEY)) || seed(); } catch(e) { state = seed(); }
+const freshState = () => ({ version: 1, demo: false, days: [], persons: [], suppliers: [] });
+try { state = JSON.parse(localStorage.getItem(LS_KEY)) || freshState(); } catch(e) { state = freshState(); }
 const save = () => { try { localStorage.setItem(LS_KEY, JSON.stringify(state)); } catch(e) { toast('مساحة الحفظ ممتلئة — نزّل نسخة JSON من الإعدادات'); } };
 save();
 const curDay = () => state.days.find(d => !d.closed) || null;
@@ -99,10 +101,13 @@ function toast(msg, actionLabel, actionFn, kind) {
 }
 function sheet(html, cls) {
   cue('open');
+  clearTimeout(toastTimer); $('#toast').hidden = true; /* تنبيه قديم لا يغطي الشيت */
+  document.body.classList.add('sheet-open');
   $('#sheetRoot').innerHTML = `<div class="sheet-back" id="sheetBack"><div class="sheet ${cls || ''}">${html}</div></div>`;
   $('#sheetBack').onclick = e => { if (e.target.id === 'sheetBack') closeSheet(); };
 }
-const closeSheet = (silent) => { if ($('#sheetRoot').innerHTML && !silent) cue('close'); $('#sheetRoot').innerHTML = ''; };
+const closeSheet = (silent) => { if ($('#sheetRoot').innerHTML && !silent) cue('close');
+  $('#sheetRoot').innerHTML = ''; document.body.classList.remove('sheet-open'); };
 
 function vHome(v) {
   const d = curDay();
@@ -114,12 +119,15 @@ function vHome(v) {
     $('#startBtn').onclick = () => go('start'); return;
   }
   const t = C.dayTotals(d);
+  const stale = d.date !== todayStr()
+    ? `<div class="warn" style="margin-bottom:10px">⚠️ اليومية المفتوحة بتاريخ ${dateAr(d.date)} ولسه ما اتقفلتش.
+       <button class="btn gold block" id="staleClose" style="margin-top:9px">🔒 إقفالها وترحيل الافتتاحي</button></div>` : '';
   const last = d.movements.slice(-4).reverse();
   const phase = dayPhase();
   const net = C.num(t.sales - t.expenses);
   const saleCount = d.movements.filter(m => m.type === 'sale').length;
   const expCount = d.movements.length - saleCount;
-  v.innerHTML = `
+  v.innerHTML = stale + `
     <div class="bento" data-phase="${phase.key}">
       <div class="card drawer-card bento-hero">
         <div class="row spread"><div class="drawer-label">🗄️ رصيد الدرج المتوقع الآن</div>
@@ -127,7 +135,8 @@ function vHome(v) {
         <div class="drawer-expected"><span id="drawerNum" class="odo" dir="ltr"></span> <small>جنيه</small></div>
         <div class="net-chip ${net >= 0 ? 'up' : 'down'}">${net >= 0 ? '▲ +' : '▼ −'}${C.fmt(Math.abs(net))} حركة النهارده</div>
       </div>
-      <div class="bento-stat"><span>افتتاحي</span><b dir="ltr">${C.fmt(t.opening)}</b><small>بايت في الدرج</small></div>
+      <button type="button" class="bento-stat opening-gate" id="openingGate" aria-label="رصيد الدرج الافتتاحي — اضغط للتعديل">
+        <span>افتتاحي ✎</span><b dir="ltr">${C.fmt(t.opening)}</b><small>بايت في الدرج — اضغط للتعديل</small></button>
       <div class="bento-stat"><span>حركات اليوم</span><b dir="ltr">${d.movements.length}</b>
         <small>${saleCount} بيع · ${expCount} مصروف</small></div>
       <div class="bento-stat sale"><span>مبيعات</span><b dir="ltr">+${C.fmt(t.sales)}</b><small>${saleCount} حركة</small></div>
@@ -149,6 +158,8 @@ function vHome(v) {
       <button class="chip" id="allMv">كل حركات اليوم</button></div>
     ${last.length ? last.map(mvRow).join('') : '<div class="empty">لسه مفيش حركات النهارده</div>'}`;
   animateNumber($('#drawerNum'), t.expected);
+  const sc = $('#staleClose'); if (sc) sc.onclick = () => go('close');
+  $('#openingGate').onclick = () => openingSheet();
   $('#saleBtn').onclick = () => openTx('sale');
   $('#expBtn').onclick = () => openTx('expense');
   $('#qCalc').onclick = () => go('calc');
@@ -158,7 +169,7 @@ function vHome(v) {
   $('#allMv').onclick = () => go('movements');
   bindMvRows(v);
 }
-const mvRow = m => `<div class="mv-wrap">
+const mvRow = m => `<div class="mv-wrap" data-search="${esc((m.note || '') + ' ' + (m.category || '') + ' ' + m.amount)}">
   <div class="mv-action edit" aria-hidden="true">✎ تعديل</div>
   <div class="mv-action del" aria-hidden="true">🗑 حذف</div>
   <div class="mv" data-mv="${m.id}" role="button" aria-label="حركة — اضغط للتعديل، اسحب يمينًا للتعديل ويسارًا للحذف">
@@ -213,13 +224,47 @@ function vStart(v) {
     <input class="amount" type="number" inputmode="decimal" id="sOpening" value="${d ? d.opening : 0}" enterkeyhint="done">
     <p class="note-line">كل الباقي يفضل في الدرج، والعد الفعلي آخر اليوم يبقى افتتاحي اليومية اللي بعدها.</p>
     <button class="btn gold block" id="sGo">ابدأ اليومية</button></div>`;
+  let started = false;
   $('#sGo').onclick = () => {
+    if (started) return; started = true; $('#sGo').disabled = true;
     const opening = C.num($('#sOpening').value), date = $('#sDate').value || todayStr();
     if (d) { d.opening = opening; d.date = date; delete d.pendingStart; }
     else state.days.push({ id: C.uid(), date, opening, movements: [], closed: false });
     save(); toast('بدأت اليومية — افتتاحي ' + C.fmt(opening) + ' جنيه'); go('home');
   };
   $('#sOpening').onkeydown = e => { if (e.key === 'Enter') $('#sGo').click(); };
+}
+
+/* بوابة الرصيد الافتتاحي: كارت الافتتاحي في الرئيسية يفتح شيت تعديله في أي وقت،
+   فيتحدث رصيد الدرج المتوقع فورًا بلا ما يمس الحركات المسجلة. */
+function openingSheet() {
+  const d = curDay(); if (!d || d.pendingStart) { go('start'); return; }
+  const t = C.dayTotals(d);
+  sheet(`<h3>🗄️ رصيد الدرج الافتتاحي</h3>
+    <p class="note-line">ده البايت في الدرج أول اليومية (${dateAr(d.date)}).
+      تعديله يظبط رصيد الدرج المتوقع، والحركات المسجلة زي ما هي.</p>
+    <label class="fl">الافتتاحي (جنيه)</label>
+    <input class="amount" type="number" inputmode="decimal" id="oAmt" value="${t.opening}" enterkeyhint="done">
+    <div class="kv" style="margin-top:10px"><span>+ مبيعات − مصاريف النهارده</span><b>${C.fmt(t.sales - t.expenses)}</b></div>
+    <div class="kv"><span>رصيد الدرج المتوقع بعد التعديل</span><b id="oAfter">${C.fmt(t.expected)}</b></div>
+    <div class="row sheet-actions" style="margin-top:16px">
+      <button class="btn gold" id="oSave" style="flex:1">حفظ الافتتاحي</button>
+      <button class="btn" id="oCancel">إلغاء</button></div>`);
+  const inp = $('#oAmt');
+  inp.oninput = () => { $('#oAfter').textContent =
+    C.fmt(C.num(inp.value) + t.sales - t.expenses); };
+  $('#oCancel').onclick = closeSheet;
+  let locked = false;
+  $('#oSave').onclick = () => {
+    if (locked) return;
+    if (inp.value === '' || C.num(inp.value) < 0) { cue('error'); toast('اكتب رصيد الافتتاحي الأول'); inp.focus(); return; }
+    locked = true; $('#oSave').disabled = true;
+    d.opening = C.num(inp.value); save(); closeSheet();
+    toast('اتحفظ الافتتاحي ' + C.fmt(d.opening) + ' — المتوقع في الدرج ' + C.fmt(C.dayTotals(d).expected));
+    render();
+  };
+  inp.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); $('#oSave').click(); } };
+  setTimeout(() => { inp.focus(); inp.select(); }, 60);
 }
 
 /* بيع/مصروف في شيت سفلي سريع فوق الشاشة: المبلغ والبيان معًا فوق لوحة المفاتيح،
@@ -359,8 +404,12 @@ function editMovementSheet(id) {
   if (m.photoId) photoGet(m.photoId).then(src => { if (src) $('#ePhoto').innerHTML =
     `<img src="${src}" style="width:100%;border-radius:13px;border:1px solid var(--line)">`; });
   $('#eCancel').onclick = closeSheet;
-  $('#eSave').onclick = () => { const r = C.editMovement(d, id, { amount: $('#eAmt').value, note: $('#eNote').value });
-    if (!r.ok) return toast('المبلغ مش صحيح'); save(); closeSheet(); toast('اتعدلت الحركة'); render(); };
+  let eLocked = false;
+  $('#eSave').onclick = () => { if (eLocked) return;
+    const r = C.editMovement(d, id, { amount: $('#eAmt').value, note: $('#eNote').value });
+    if (!r.ok) return toast('المبلغ مش صحيح');
+    eLocked = true; $('#eSave').disabled = true;
+    save(); closeSheet(); toast('اتعدلت الحركة'); render(); };
   $('#eDel').onclick = () => { closeSheet(true); deleteMovementWithUndo(id); };
   $('#eAmt').onkeydown = e => { if (e.key === 'Enter') $('#eNote').focus(); };
   $('#eNote').onkeydown = e => { if (e.key === 'Enter') $('#eSave').click(); };
@@ -374,13 +423,14 @@ function vMovements(v) {
       <div class="card"><div class="kv"><span>مبيعات</span><b style="color:var(--green)">${C.fmt(t.sales)}</b></div>
       <div class="kv"><span>مصاريف</span><b style="color:var(--red)">${C.fmt(t.expenses)}</b></div>
       <div class="kv"><span>رصيد الدرج المتوقع</span><b>${C.fmt(t.expected)}</b></div></div>
+      <input type="text" id="mvSearch" placeholder="🔎 دوّر في حركات اليوم (بيان أو تصنيف أو مبلغ)" style="margin-bottom:10px">
       <div class="row" style="margin-bottom:10px;flex-wrap:wrap">
         <button class="btn" id="selMode">${selectMode ? 'إلغاء التحديد' : 'تحديد للحذف الجماعي'}</button>
         <button class="btn" id="dupBtn">كشف المكررات</button>
         ${selectMode ? `<button class="btn danger" id="delSel" ${selected.size ? '' : 'disabled'}>حذف المحدد (${selected.size})</button>` : ''}
       </div>
       ${d.movements.length ? d.movements.slice().reverse().map(m => selectMode
-        ? `<div class="mv"><input type="checkbox" data-sel="${m.id}" ${selected.has(m.id) ? 'checked' : ''}>
+        ? `<div class="mv" data-search="${esc((m.note || '') + ' ' + (m.category || '') + ' ' + m.amount)}"><input type="checkbox" data-sel="${m.id}" ${selected.has(m.id) ? 'checked' : ''}>
            <div style="min-width:0"><div class="note">${esc(m.note || 'حركة')}</div><div class="meta">${timeAr(m.time)}</div></div>
            <div class="amt ${m.type}">${m.type === 'sale' ? '+' : '−'}${C.fmt(m.amount)}</div></div>`
         : mvRow(m)).join('') : '<div class="empty">مفيش حركات لسه</div>'}`;
@@ -396,10 +446,23 @@ function vMovements(v) {
       save(); selectMode = false; selected.clear(); render();
       toast('اتحذف ' + removed.length + ' حركة', 'تراجع', () => { C.restoreMovements(d, removed); save(); render(); }); };
     bindMvRows(v);
+    const search = $('#mvSearch');
+    search.oninput = () => { const q = search.value.trim();
+      v.querySelectorAll('[data-search]').forEach(el => {
+        el.style.display = !q || el.dataset.search.includes(q) ? '' : 'none'; }); };
   };
   draw();
 }
 
+function expenseByCategory(d) {
+  const by = {};
+  d.movements.filter(m => m.type === 'expense').forEach(m => {
+    const k = m.category || 'بدون تصنيف'; by[k] = (by[k] || 0) + C.num(m.amount); });
+  const rows = Object.entries(by).sort((a, b) => b[1] - a[1]);
+  if (!rows.length) return '';
+  return '<div class="kv" style="border-bottom:0;padding-bottom:2px"><span style="color:var(--gold2);font-weight:800">المصاريف بالتصنيف</span><b></b></div>' +
+    rows.map(([k, val]) => `<div class="kv"><span>· ${esc(k)}</span><b style="color:var(--red)">${C.fmt(val)}</b></div>`).join('');
+}
 function vClose(v) {
   const d = curDay(); if (!d || d.pendingStart) return vHome(v);
   const t = C.dayTotals(d);
@@ -407,7 +470,8 @@ function vClose(v) {
     <div class="kv"><span>افتتاحي</span><b>${C.fmt(t.opening)}</b></div>
     <div class="kv"><span>+ مبيعات</span><b style="color:var(--green)">${C.fmt(t.sales)}</b></div>
     <div class="kv"><span>− مصاريف</span><b style="color:var(--red)">${C.fmt(t.expenses)}</b></div>
-    <div class="kv"><span>المتوقع في الدرج</span><b>${C.fmt(t.expected)}</b></div></div>
+    <div class="kv"><span>المتوقع في الدرج</span><b>${C.fmt(t.expected)}</b></div>
+    ${expenseByCategory(d)}</div>
     <div class="card"><label class="fl" style="margin-top:0">عدّ الدرج فعليًا واكتب الباقي</label>
     <input class="amount" type="number" inputmode="decimal" id="counted" placeholder="0" enterkeyhint="done">
     <div class="kv" style="margin-top:8px"><span>الفرق عن المتوقع</span><b id="diff">—</b></div>
@@ -420,8 +484,11 @@ function vClose(v) {
     el.textContent = (diff > 0 ? '+' : '') + C.fmt(diff);
     el.className = diff === 0 ? 'diff-ok' : 'diff-bad'; };
   $('#closeShare').onclick = () => shareDayPdf(d, inp.value === '' ? null : C.num(inp.value));
+  let closing = false;
   $('#closeGo').onclick = () => {
+    if (closing) return;
     if (inp.value === '') { cue('error'); toast('اكتب العد الفعلي الأول'); inp.focus(); return; }
+    closing = true; $('#closeGo').disabled = true;
     const nextDate = new Date(new Date(d.date + 'T12:00').getTime() + 864e5).toLocaleDateString('en-CA');
     const r = C.closeDay(d, inp.value, nextDate);
     r.nextDay.pendingStart = true; state.days.push(r.nextDay); save();
@@ -466,7 +533,10 @@ function vMemos(v) {
       ${tab === 'persons' ? `<label class="fl">الصفة</label><select id="nRole">
         <option>شريك</option><option>موظف</option><option>أخرى</option></select>` : ''}
       <button class="btn gold block sheet-actions" id="nSave" style="margin-top:16px">حفظ</button>`);
-    $('#nSave').onclick = () => { const name = $('#nName').value.trim(); if (!name) return toast('اكتب الاسم');
+    let nLocked = false;
+    $('#nSave').onclick = () => { if (nLocked) return;
+      const name = $('#nName').value.trim(); if (!name) return toast('اكتب الاسم');
+      nLocked = true; $('#nSave').disabled = true;
       if (tab === 'persons') state.persons.push({ id: C.uid(), name, role: $('#nRole').value, entries: [] });
       else state.suppliers.push({ id: C.uid(), name, entries: [] });
       save(); closeSheet(); render(); };
@@ -486,12 +556,16 @@ function personSheet(id) {
       <button class="btn gold" id="pAdd" style="flex:1">تسجيل الدفعة</button>
       <button class="btn" id="pSettle" ${open.length ? '' : 'disabled'}>تصفية الكل</button>
       <button class="btn" id="pShare">⎘ PDF</button></div>`);
-  $('#pAdd').onclick = () => { const amount = C.num($('#pAmt').value); if (!(amount > 0)) return toast('اكتب المبلغ');
+  let pLocked = false;
+  $('#pAdd').onclick = () => { if (pLocked) return;
+    const amount = C.num($('#pAmt').value); if (!(amount > 0)) return toast('اكتب المبلغ');
+    pLocked = true; $('#pAdd').disabled = true;
     const d = curDay();
     if (d && !d.pendingStart) C.addMovement(d, { type: 'expense', amount, note: 'دفعة — ' + p.name, category: 'دفعة شخص', personId: p.id });
     p.entries.push({ id: C.uid(), amount, note: 'دفعة من الدرج', time: new Date().toISOString(), settled: false });
     save(); closeSheet(); render(); toast('اتسجلت دفعة ' + C.fmt(amount) + ' لـ' + p.name); };
-  $('#pSettle').onclick = () => { const total = C.settlePerson(p); save(); closeSheet(); render();
+  $('#pSettle').onclick = () => { if (pLocked) return; pLocked = true; $('#pSettle').disabled = true;
+    const total = C.settlePerson(p); save(); closeSheet(); render();
     cue('settle'); toast('اتصفت مذكرة ' + p.name + ' — ' + C.fmt(total) + ' جنيه'); };
   $('#pShare').onclick = () => shareSettlementPdf('تسوية — ' + p.name,
     open.map(e => [e.note, C.fmt(e.amount)]), 'الإجمالي غير المصفى', C.personBalance(p));
@@ -513,7 +587,7 @@ function vSupplier(v) {
     ${s.entries.length ? s.entries.slice().reverse().map(e => `
       <div class="mv"><div class="dot ${e.kind === 'goods' ? 'sale' : 'expense'}">${e.kind === 'goods' ? '📦' : '−'}</div>
       <div style="min-width:0"><div class="note">${esc(e.note || (e.kind === 'goods' ? 'بضاعة' : 'دفعة'))}</div>
-      <div class="meta">${new Date(e.time).toLocaleDateString('ar-EG')}${e.photoId ? ' · 📷 فاتورة' : ''}</div></div>
+      <div class="meta">${new Date(e.time).toLocaleDateString('ar-EG-u-nu-latn')}${e.photoId ? ' · 📷 فاتورة' : ''}</div></div>
       <div class="amt ${e.kind === 'goods' ? 'sale' : 'expense'}">${C.fmt(e.amount)}</div></div>`).join('')
       : '<div class="empty">مفيش حركات لسه</div>'}
     <h3 style="margin:18px 0 8px">صور فواتير المورد</h3><div class="photo-grid" id="supPhotos">
@@ -622,34 +696,44 @@ const HELP = [
   ['مذكرات وتسويات', 'دفعات الشركاء والموظفين من الدرج تُحفظ في مذكرتهم وتُصفى وقت ما تحب. المورد غير المنتظم: إجمالي بضاعة ناقص المدفوع والباقي مذكرة باسمه، مع ملف صور فواتيره.'],
   ['صور الفواتير', 'صوّر فاتورة المورد أو الشراء المباشر مع إدخال المبلغ، وهتلاقيها في ملف المورد.'],
   ['المشاركة', 'ملخص اليومية أو التسوية يُشارك ملف PDF فقط مع سطر تعريفي قصير — ينفع واتساب.'],
-  ['الحفظ والنسخ', 'الحفظ فوري على الفون. من الإعدادات تنزّل نسخة JSON وتستعيدها. نسخ Drive التلقائي لم يُفعّل بعد في هذا النموذج التجريبي — لا تدخل بيانات حقيقية قبل إثباته.'],
+  ['الحفظ والنسخ', 'الحفظ فوري على الفون. من الإعدادات تنزّل نسخة JSON (بيانات + صور) وتستعيدها، وآخر نسخة منزّلة باينة هناك. نسخ Drive التلقائي لم يُفعّل بعد — نزّل نسخة JSON بانتظام واحفظها بره الفون.'],
+  ['الرصيد الافتتاحي', 'كارت «افتتاحي» في الرئيسية بوابة: اضغطه في أي وقت لتعديل رصيد الدرج البايت، والمتوقع يتظبط فورًا من غير ما يمس الحركات.'],
   ['دعم', 'لو الشاشة اتقصت أو الزر اتغطى بلوحة المفاتيح على فونك، صوّر الشاشة وابعتها — ده أهم اختبار للنموذج.']
 ];
 function helpSheet() {
   sheet(`<h3>؟ مساعدة ودعم — يومية الشال</h3>` +
     HELP.map(([t, p]) => `<div class="help-item"><b>${t}</b><p>${p}</p></div>`).join('') +
-    `<button class="btn gold block sheet-actions" onclick="document.querySelector('#sheetRoot').innerHTML=''" style="margin-top:14px">تمام</button>`);
+    `<button class="btn gold block sheet-actions" id="helpOk" style="margin-top:14px">تمام</button>`);
+  $('#helpOk').onclick = () => closeSheet();
+}
+function backupStatusHtml() {
+  const last = localStorage.getItem('yawmiya-last-backup');
+  const days = last ? Math.floor((Date.now() - new Date(last).getTime()) / 864e5) : null;
+  const when = !last ? 'لسه ما نزّلتش نسخة JSON خالص'
+    : days === 0 ? 'آخر نسخة JSON نزلت النهارده'
+    : 'آخر نسخة JSON من ' + days + (days === 1 ? ' يوم' : ' أيام');
+  return '💾 الحفظ فوري على هذا الفون. ' + when +
+    '. نسخ Google Drive التلقائي <b>لم يُفعّل بعد</b> — نزّل نسخة JSON بانتظام واحفظها بره الفون.';
 }
 function vSettings(v) {
   v.innerHTML = `<h2 class="screen">إعدادات</h2>
-    <div class="warn">⚠️ نموذج تجريبي ببيانات وهمية. الحفظ فوري على هذا الفون فقط،
-      ونسخ Google Drive التلقائي <b>لم يُفعّل بعد</b> — لا تدخل بيانات حقيقية قبل إثبات النسخ والاستعادة.</div>
+    <div class="warn">${backupStatusHtml()}</div>
     <div class="card" style="margin-top:12px">
       <button class="btn block" id="setHelp">؟ مساعدة ودعم</button>
       <button class="btn block" id="setBackup" style="margin-top:9px">⬇ تنزيل نسخة JSON (بيانات + صور)</button>
       <label class="btn block" style="margin-top:9px">⬆ استعادة نسخة JSON
         <input type="file" accept="application/json" id="setRestore" hidden></label>
-      <button class="btn block" id="setDemo" style="margin-top:9px">↺ إعادة البيانات الوهمية التجريبية</button>
       <button class="btn danger block" id="setClear" style="margin-top:9px">مسح كل البيانات وبدء يومية فاضية</button>
     </div>
-    <p class="note-line">يومية الشال — درج نقدية مستقل عن برامج الحسابات. نسخة تجريبية للفون.</p>`;
+    <p class="note-line">يومية الشال — درج نقدية مستقل عن برامج الحسابات. النسخة ${APP_VERSION} المستقرة للفون.</p>`;
   $('#setHelp').onclick = helpSheet;
   $('#setBackup').onclick = async () => {
     const photos = await photoAll();
     const blob = new Blob([JSON.stringify({ app: 'yawmiyat-elshall', exportedAt: new Date().toISOString(), state, photos }, null, 2)],
       { type: 'application/json' });
     downloadBlob(blob, 'yawmiyat-elshall-backup-' + todayStr() + '.json');
-    toast('نزلت نسخة JSON');
+    localStorage.setItem('yawmiya-last-backup', new Date().toISOString());
+    toast('نزلت نسخة JSON'); render();
   };
   $('#setRestore').onchange = async e => { const f = e.target.files[0]; if (!f) return;
     try { const data = JSON.parse(await f.text());
@@ -658,10 +742,8 @@ function vSettings(v) {
       for (const [id, src] of Object.entries(data.photos || {})) await photoPut(id, src);
       toast('اتستعادت النسخة'); go('home');
     } catch(err) { toast('الملف مش نسخة صالحة ليومية الشال'); } };
-  $('#setDemo').onclick = () => { if (!confirm('إعادة البيانات الوهمية التجريبية؟')) return;
-    state = seed(); save(); go('home'); toast('رجعت البيانات الوهمية'); };
   $('#setClear').onclick = () => { if (!confirm('مسح كل البيانات وبدء يومية فاضية؟')) return;
-    state = { version: 1, demo: false, days: [], persons: [], suppliers: [] }; save(); go('start'); };
+    state = freshState(); save(); go('start'); };
 }
 function downloadBlob(blob, name) {
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
@@ -745,21 +827,39 @@ function shareSettlementPdf(title, rows, totalLabel, total) {
     'taswiya-' + todayStr() + '.pdf', title + ' — يومية الشال');
 }
 
-/* ---------- لوحة المفاتيح: المنطقة المرئية الفعلية ---------- */
+/* ---------- لوحة المفاتيح: المنطقة المرئية الفعلية ----------
+   لا نستمع لحدث scroll من visualViewport: على iOS ينطلق مع كل نبضة تمرير،
+   وتغيير --vvh (ارتفاع الجسم) معه يعمل حلقة إعادة تخطيط تُجمّد الشاشة.
+   resize فقط، وبطلب إطار واحد، وبشرط تغيّر فعلي في الارتفاع. */
+let lastVvh = 0, vvhQueued = false;
 function syncViewport() {
-  const h = window.visualViewport ? window.visualViewport.height : window.innerHeight;
-  document.documentElement.style.setProperty('--vvh', h + 'px');
+  if (vvhQueued) return; vvhQueued = true;
+  requestAnimationFrame(() => { vvhQueued = false;
+    const h = Math.round(window.visualViewport ? window.visualViewport.height : window.innerHeight);
+    if (Math.abs(h - lastVvh) < 2) return;
+    lastVvh = h;
+    document.documentElement.style.setProperty('--vvh', h + 'px');
+  });
 }
-if (window.visualViewport) {
-  window.visualViewport.addEventListener('resize', syncViewport);
-  window.visualViewport.addEventListener('scroll', syncViewport);
-}
+if (window.visualViewport) window.visualViewport.addEventListener('resize', syncViewport);
 window.addEventListener('resize', syncViewport);
+window.addEventListener('orientationchange', () => setTimeout(syncViewport, 120));
+window.addEventListener('pageshow', syncViewport);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) syncViewport(); });
+/* بعد قفل لوحة المفاتيح قد لا يصل resize على iOS فيبقى الارتفاع مضغوطًا والشاشة واقفة */
+document.addEventListener('focusout', () => setTimeout(syncViewport, 350));
 syncViewport();
-/* خانة الشيت المركّزة تفضل كاملة فوق لوحة المفاتيح، بلا قص أو تراكب */
+/* خانة الشيت المركّزة تفضل كاملة فوق لوحة المفاتيح — نمرّر فقط لو مقصوصة فعلًا،
+   وبلا smooth حتى لا يتصارع التمرير مع حركة لوحة المفاتيح فيبدو تجميدًا */
 document.addEventListener('focusin', e => {
   if (!e.target.closest || !e.target.closest('.sheet')) return;
-  setTimeout(() => { try { e.target.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch(err) {} }, 320);
+  setTimeout(() => {
+    const vvH = window.visualViewport ? window.visualViewport.height : window.innerHeight;
+    const r = e.target.getBoundingClientRect();
+    if (r.bottom > vvH - 96 || r.top < 56) {
+      try { e.target.scrollIntoView({ block: 'center', behavior: 'auto' }); } catch(err) {}
+    }
+  }, 320);
 });
 /* ---------- أصوات دليل لكل خطوة وشاشة، قابلة للكتم — قاعدة شغلنا ----------
    نغمات قصيرة مختلفة المعنى: تنقل، فتح/غلق، مفتاح، بيع، مصروف، نجاح، خطأ، حذف، إقفال.
@@ -787,7 +887,7 @@ function cue(name) {
   const notes = CUES[name] || CUES.tap;
   try {
     audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
-    if (audioCtx.state === 'suspended') audioCtx.resume();
+    if (audioCtx.state !== 'running' && audioCtx.resume) audioCtx.resume().catch(() => {});
     const t0 = audioCtx.currentTime;
     notes.forEach(([freq, dur, delay, type]) => {
       const o = audioCtx.createOscillator(), g = audioCtx.createGain();
@@ -827,12 +927,16 @@ function animateNumber(el, target) {
     cols.forEach((c, i) => { c.style.transform = 'translateY(-' + digits[i] + 'em)'; })));
 }
 /* شريط تنقل عائم ينكمش عند التمرير لتحت ويرجع عند الطلوع، فلا يأكل الشاشة */
-let lastScrollY = 0;
+let lastScrollY = 0, scrollQueued = false;
 $('#view').addEventListener('scroll', e => {
-  const y = e.target.scrollTop, bar = $('#tabbar');
-  if (y > 70 && y > lastScrollY + 4) bar.classList.add('mini');
-  else if (y < 40 || y < lastScrollY - 4) bar.classList.remove('mini');
-  lastScrollY = y;
+  if (scrollQueued) return; scrollQueued = true;
+  const view = e.target;
+  requestAnimationFrame(() => { scrollQueued = false;
+    const y = view.scrollTop, bar = $('#tabbar');
+    if (y > 70 && y > lastScrollY + 4) bar.classList.add('mini');
+    else if (y < 40 || y < lastScrollY - 4) bar.classList.remove('mini');
+    lastScrollY = y;
+  });
 }, { passive: true });
 const soundBtn = $('#soundBtn');
 const paintSound = () => { soundBtn.textContent = soundOn ? '🔊' : '🔇';
@@ -840,9 +944,32 @@ const paintSound = () => { soundBtn.textContent = soundOn ? '🔊' : '🔇';
   soundBtn.title = soundOn ? 'الصوت شغال — اضغط للكتم' : 'الصوت مكتوم — اضغط للتشغيل'; };
 soundBtn.onclick = () => { soundOn = !soundOn;
   localStorage.setItem('yawmiya-sound', soundOn ? 'on' : 'off'); paintSound(); if (soundOn) cue('success'); };
+function paintBadge() { const b = $('#versionBadge'); if (!b) return;
+  b.textContent = (state.demo ? 'تجريبي · ' : '') + 'نسخة ' + APP_VERSION; }
+paintBadge();
+/* ترحيل من التجريبي للمستقرة: البيانات الوهمية على الفون لا تُمسح إلا باختيار محمد */
+function demoMigrationSheet() {
+  if (!state.demo || localStorage.getItem('yawmiya-stable-choice')) return;
+  sheet(`<h3>🗄️ يومية الشال — النسخة ${APP_VERSION} المستقرة</h3>
+    <p class="note-line">البيانات اللي على الفون دلوقتي تجريبية وهمية.
+      تبدأ حقيقي فاضي من بوابة الرصيد الافتتاحي، ولا تكمل تجربة شوية؟</p>
+    <div class="sheet-actions" style="display:flex;flex-direction:column;gap:9px;margin-top:14px">
+      <button class="btn gold block" id="migFresh">ابدأ حقيقي فاضي</button>
+      <button class="btn block" id="migKeep">أكمل بالبيانات التجريبية مؤقتًا</button>
+    </div>`);
+  let locked = false;
+  $('#migFresh').onclick = () => { if (locked) return; locked = true;
+    state = freshState(); save();
+    localStorage.setItem('yawmiya-stable-choice', 'fresh');
+    closeSheet(true); paintBadge(); go('start'); };
+  $('#migKeep').onclick = () => { if (locked) return; locked = true;
+    localStorage.setItem('yawmiya-stable-choice', 'keep-demo');
+    closeSheet(); paintBadge(); };
+}
 paintSound();
 $('#helpBtn').onclick = () => { cue('help'); helpSheet(); };
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
   navigator.serviceWorker.register('sw.js').catch(() => {});
 }
 render();
+demoMigrationSheet();

@@ -431,3 +431,27 @@ textarea{line-height:1.65}
   input.amount{min-height:56px}
   .sheet .sheet-actions{bottom:calc(-14px - env(safe-area-inset-bottom));padding-top:8px}
 }
+
+/* ===== v9: إصلاح تجميد الشاشات وبوابة الافتتاحي (لقطة/بلاغ محمد 19 ديسمبر) =====
+   أسباب التجميد على iOS: backdrop-filter على كل مفتاح وكارت صغير + لمعة لا نهائية
+   تحتها + perspective/rotateX على أبناء الشاشة = إعادة رسم مستمرة.
+   الزجاج يبقى لشريط التنقل العائم فقط، والمفاتيح خلفيتها أثقل بلا ضبابية. */
+.big-action,.quick button,.reg-btn,.chip,.icon-btn,.bento-stat,.sheet{
+  -webkit-backdrop-filter:none;backdrop-filter:none}
+.big-action,.quick button,.reg-btn,.chip,.icon-btn{
+  background:linear-gradient(160deg,rgba(58,44,20,.92),rgba(26,22,16,.96))}
+.reg-btn.primary.sale{background:linear-gradient(160deg,rgba(20,74,42,.94),rgba(14,44,26,.97))}
+.reg-btn.primary.expense{background:linear-gradient(160deg,rgba(96,38,22,.94),rgba(51,21,14,.97))}
+.bento-stat{background:linear-gradient(160deg,rgba(58,44,20,.88),rgba(26,22,16,.96))}
+.sheet{background:#171208}
+/* دخول الشاشة انزلاق هادئ بلا منظور ثلاثي يصارع الضبابية واللمس */
+#view{perspective:none}
+@keyframes screenIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+/* اللمعة تقف وهناك شيت مفتوح فلا إعادة رسم خلفه */
+body.sheet-open .drawer-card::after{animation-play-state:paused}
+/* كارت الافتتاحي بوابة حقيقية: زرار بنفس شكل كروت Bento، هدفه كامل للمس */
+button.bento-stat{font-family:inherit;color:var(--ink);text-align:right;cursor:pointer;width:100%}
+.opening-gate{border-color:rgba(212,164,55,.6)}
+.opening-gate:active{transform:translateY(2px) scale(.98)}
+/* التنبيه أثناء شيت مفتوح يطلع فوق، فلا يغطي خانات الشيت ولا أزراره */
+body.sheet-open #toast{bottom:auto;top:calc(12px + env(safe-area-inset-top))}
