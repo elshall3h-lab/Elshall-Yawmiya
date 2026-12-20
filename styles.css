@@ -638,3 +638,36 @@ h2.screen{font-size:18px;font-weight:700;margin:0 0 10px}
   filter:drop-shadow(0 2px 3px rgba(0,0,0,.4))}
 .quick .actico{width:26px;height:26px}
 .btn{min-height:44px}
+
+/* ===== إدخال صوتي بجانب الكتابة (بروفـة فوق النسخة 16) =====
+   مفتاح ميكروفون صغير أنيق جنب خانة البيان، هدفه 48×56 ورمزه في وسطه،
+   والمعاينة خانات مراجعة وتعديل قبل الاعتماد — لا حفظ تلقائي. */
+.voice-row{display:flex;gap:8px;align-items:stretch}
+.voice-row>input{flex:1;min-width:0}
+.mic-btn{flex:0 0 48px;width:48px;min-height:56px;border-radius:13px;cursor:pointer;
+  border:1.5px solid rgba(212,164,55,.65);color:var(--gold2);
+  background:linear-gradient(160deg,rgba(58,44,20,.92),rgba(26,22,16,.96));
+  display:inline-flex;align-items:center;justify-content:center;
+  box-shadow:0 6px 14px rgba(0,0,0,.45),inset 0 1px 0 rgba(242,207,126,.3),
+  inset 0 -3px 0 rgba(0,0,0,.55);
+  transition:transform .18s cubic-bezier(.34,1.56,.64,1),border-color .15s ease,color .15s ease}
+.mic-btn svg{width:23px;height:23px;display:block}
+.mic-btn:active{transform:translateY(2px) scale(.94)}
+.mic-btn.maybe{border-style:dashed}
+.mic-btn.off{opacity:.45;border-color:var(--line);color:#cdbd97}
+.mic-btn.listening{border-color:var(--red);color:#ffb199;animation:micPulse 1.1s ease-in-out infinite}
+@keyframes micPulse{0%,100%{box-shadow:0 0 0 0 rgba(255,122,102,.45),inset 0 -3px 0 rgba(0,0,0,.55)}
+  50%{box-shadow:0 0 0 9px rgba(255,122,102,0),inset 0 -3px 0 rgba(0,0,0,.55)}}
+.voice-preview{margin-top:10px;border:1.5px solid var(--gold);border-radius:15px;
+  background:rgba(58,44,20,.35);padding:12px 13px;
+  box-shadow:0 8px 20px rgba(0,0,0,.42),inset 0 1px 0 rgba(242,207,126,.25);
+  animation:toastIn .24s cubic-bezier(.22,.9,.32,1)}
+.voice-preview[hidden]{display:none!important}
+.voice-preview>b{font-size:16.5px;font-weight:800;line-height:1.5;overflow-wrap:anywhere}
+.voice-preview p{margin:8px 0 0;color:var(--muted);font-weight:700;font-size:14.5px;line-height:1.6}
+.voice-preview label.fl{margin:10px 0 5px;font-size:14.5px}
+.voice-preview input.amount{font-size:26px;min-height:54px}
+.voice-preview .kv{margin-top:8px}
+.voice-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.voice-actions .btn{flex:1 1 auto;min-height:46px;white-space:nowrap}
+@media (max-height:560px){.mic-btn{min-height:52px}}
