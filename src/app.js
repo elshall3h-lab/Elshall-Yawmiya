@@ -5,7 +5,7 @@ const C = window.YawmiyaCore;
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const LS_KEY = 'yawmiyat-elshall-v1';
-const APP_VERSION = '19'; /* ترقيم النسخ: كل تحديث منشور يزيد الرقم، وأحدث نسخة هي مرجع التطوير */
+const APP_VERSION = '20'; /* ترقيم النسخ: كل تحديث منشور يزيد الرقم، وأحدث نسخة هي مرجع التطوير */
 const todayStr = () => new Date().toLocaleDateString('en-CA');
 const dateAr = d => new Date(d + 'T12:00').toLocaleDateString('ar-EG-u-nu-latn', { weekday:'long', day:'numeric', month:'long', year:'numeric' });
 const timeAr = iso => new Date(iso).toLocaleTimeString('ar-EG-u-nu-latn', { hour:'numeric', minute:'2-digit' });
@@ -173,6 +173,11 @@ function bindVoice(btnId, previewId, apply, opts = {}) {
       const heard = heardNow();
       if (!heard) return;
       const p = YawmiyaVoice.parseVoiceTx(heard);
+      /* مايك السعر قصدُه واضح: أي عدد اتسمع هو السعر (عيب v19: سمع «50»
+         صح وقال «مش واضح» لعلامة لازقة في الرقم). parsePrice يقبله بلا
+         حارس كمية، ويراجعه محمد أو يعدّله في خانته قبل الحفظ. */
+      if (mode === 'amount' && p.amount === null && YawmiyaVoice.parsePrice)
+        p.amount = YawmiyaVoice.parsePrice(heard);
       /* مايك السعر: السعر الواضح يتضاف في خانته على طول — يراجعه أو يعدّله
          فيها قبل الحفظ، والحفظ لسه بضغطته. ده اللي طلبه محمد: «بيتقرا صح
          ومش بيضاف»، فمفيش خطوة اعتماد زيادة تخفيه أو تضيّعه. */
@@ -260,7 +265,7 @@ function vHome(v) {
     const suppliersOpen = state.suppliers.reduce((sum, x) => sum + C.supplierBalance(x).remaining, 0);
     v.innerHTML = `<section class="start-panel">
         <div class="start-head">
-          <img src="icons/icon-192.png?v=19" alt="" class="start-icon">
+          <img src="icons/icon-192.png?v=20" alt="" class="start-icon">
           <div class="start-copy"><h2 class="screen">يومية جديدة</h2>
             <p>${dateAr(todayStr())}</p></div>
           <button class="btn gold start-key" id="startBtn">ابدأ اليومية</button>

@@ -10,13 +10,23 @@
    الدعم بصراحة: SpeechRecognition في Safari كتبويب (14.5+)، وفي وضع
    الشاشة الرئيسية (standalone PWA) غالبًا معطّل على iOS — نفحص ونقول. */
 (function (root) {
+  /* عيب v19 اللي بلّغه محمد: سمع «50» صح والتطبيق قال «مش واضح». التعرف على
+     آيفون يلزق في الرقم علامة ترقيم جملة (50.) أو علامة اتجاه خفية أو فاصل
+     عربي (٥٠٫٥ / ١٬٢٥٠) أو تطويل (بـ50)، والمطابقة الصارمة كانت ترفض الرقم
+     كله. التطبيع يشيل الخفي والترقيم الطرفي ويوحّد الأرقام والفواصل. */
   const normalize = s => String(s ?? '')
+    .replace(/[\u200b-\u200f\u202a-\u202e\u2060-\u2064\ufeff\u061c]/g, '')
+    .replace(/ـ/g, '')
     .replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d))
     .replace(/[۰-۹]/g, d => '۰۱۲۳۴۵۶۷۸۹'.indexOf(d))
+    .replace(/[０-９]/g, d => '０１２３４５６７８９'.indexOf(d))
+    .replace(/٫/g, '.').replace(/٬/g, ',')
     .replace(/[إأآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي')
     .replace(/[ؤ]/g, 'و').replace(/[ئ]/g, 'ي')
     .replace(/[ً-ٰٟ]/g, '')
-    .replace(/[،؛؟!«»"']/g, ' ')
+    .replace(/[،؛؟!«»"':;…]/g, ' ')
+    .replace(/([.,])(\s|$)/g, ' ')   /* نقطة آخر الجملة: 50. / خمسين. */
+    .replace(/(^|\s)[.,]/g, ' ')
     .toLowerCase().replace(/\s+/g, ' ').trim();
 
   const ONES = { 'واحد':1,'واحده':1,'اتنين':2,'اثنين':2,'اتنينه':2,'تلاته':3,'ثلاثه':3,'تلات':3,'ثلاث':3,
@@ -36,14 +46,16 @@
   const UNITS = new Set(['جالون','جالونات','علبه','علب','علبتين','رول','رولات','كيلو','متر','امتار','قطعه','قطع',
     'شيكاره','شكاير','كرتونه','كراتين','لتر','علبه','صفيحه','صفايح','بستله','جركن','جراكن','كيس','اكياس','فرشه','فرش']);
 
-  /* رقم مكتوب: 550 / ٥٥٠ج / 550جنيه / 550,50 / 550.50 / 1.250 (=1250) */
+  /* رقم مكتوب: 550 / 50. / ٥٥٠ج / 550جنيه / 50ج.م. / 550,50 / 550.50 /
+     1.250 و1,250 و1,250,000 (= فواصل آلاف) / 50£ / 50% */
   function digitValue(w) {
-    const m = w.match(/^(\d+(?:[.,]\d+)?)(جنيه|جنيها|ج)?$/);
+    const t = w.replace(/^[£$€+]/, '').replace(/[%٪£$€]+$/, '');
+    const m = t.match(/^(\d{1,3}(?:[.,]\d{3})+|\d+(?:[.,]\d+)?|\d+[.,])(جنيه|جنيها|ج\.م|ج|egp|le)?$/i);
     if (!m) return null;
-    let s = m[1], v;
-    if (/^\d{1,3}\.\d{3}$/.test(s)) v = parseFloat(s.replace('.', ''));       /* فاصل آلاف */
-    else v = parseFloat(s.replace(',', '.'));                                  /* فاصلة عشرية */
-    return { v, kind: 'digit', currency: !!m[2] };
+    const s = m[1].replace(/[.,]$/, ''); let v;
+    if (/^\d{1,3}([.,]\d{3})+$/.test(s)) v = parseFloat(s.replace(/[.,]/g, '')); /* فاصل آلاف */
+    else v = parseFloat(s.replace(',', '.'));                                      /* فاصلة عشرية */
+    return { v, kind: 'digit', currency: !!m[2] || /[£$€]/.test(w) };
   }
   function wordValue(w) {
     if (w in ONES) return { v: ONES[w], kind: 'small' };
@@ -86,7 +98,7 @@
       }
       if ((w === 'نص' || w === 'نصف') && saw) { current += lastScale / 2; used++; j++; prevKind = 'frac'; continue; }
       if (w === 'ربع' && saw) { current += lastScale / 4; used++; j++; prevKind = 'frac'; continue; }
-      if ((w === 'جنيه' || w === 'جنيها') && saw) {
+      if ((w === 'جنيه' || w === 'جنيها' || w === 'ج.م' || w === 'egp' || w === 'le') && saw) {
         currency = true; used++; j++;
         /* جنيه ونص / جنيه وخمسين قرش */
         const nx = words[j] ? bare(words[j]) : '';
@@ -135,7 +147,7 @@
       const before = words[i - 1] || '', after = words[cand.to] || '';
       if (/^ب/.test(words[i]) && wordValue(bare(words[i]))) score += 6;      /* بخمسمية */
       if (['بمبلغ','مبلغ','قيمته','قيمتها','بسعر','سعرها','سعره'].includes(before)) score += 8;
-      if (cand.currency || ['جنيه','جنيها','ج'].includes(after)) score += 6;
+      if (cand.currency || ['جنيه','جنيها','ج','ج.م','egp','le'].includes(after)) score += 6;
       const isQuantity = cand.amount < 100 && cand.used <= 1 &&
         (UNITS.has(after) || UNITS.has(bare(after))) && !cand.currency &&
         !['بمبلغ','مبلغ','قيمته','قيمتها','بسعر'].includes(before) &&
@@ -146,6 +158,24 @@
         best = { ...cand, score, isQuantity };
     }
     return best && best.isQuantity ? null : best; /* كمية صنف لوحدها مش سعر */
+  }
+
+  /* مايك السعر قصدُه واضح: أي عدد يتسمع هناك هو السعر، بلا حارس كمية
+     وبلا رفض لعلامة لازقة. «50» أو «50.» أو «50 علبة» عند مايك السعر = 50،
+     ويراجعه محمد أو يعدّله في خانته قبل الحفظ. حارس الكمية يفضل في
+     مايك الصنف بس، عشان «خمسين علبة» ما تكتبش فوق سعر مكتوب. */
+  function parsePrice(text) {
+    const found = parseAmount(text);
+    if (found) return found.amount;
+    const words = tokens(text);
+    for (let i = 0; i < words.length; i++) {
+      if (!isNumWord(words[i]) && words[i] !== 'الا') continue;
+      const cand = amountAt(words, i);
+      if (cand) return cand.amount;
+    }
+    const m = normalize(text).match(/\d[\d.,]*/);
+    if (m) { const d = digitValue(m[0].replace(/[.,]+$/, '')); if (d) return d.v; }
+    return null;
   }
 
   const SALE_WORDS = ['بيع','بعت','قبضت','قبض','مبيعات','زبون دفع','دفع الزبون'];
@@ -170,7 +200,7 @@
     const aligned = orig.length === norm.length;
     let idx = norm.map((_, k) => k);
     if (found) idx = idx.filter(k => k < found.from || k >= found.to);
-    const drop = new Set(['بيع','بعت','قبضت','مصروف','صرفت','دفعت','اشتريت','جنيه','جنيها','ج',
+    const drop = new Set(['بيع','بعت','قبضت','مصروف','صرفت','دفعت','اشتريت','جنيه','جنيها','ج','ج.م','egp','le',
       'بمبلغ','مبلغ','قيمته','قيمتها','بسعر','و']);
     const kept = idx.filter(k => !drop.has(norm[k].replace(/^و/, '')) && norm[k] !== 'و');
     const noteWords = kept.map(k => aligned ? orig[k] : norm[k]);
@@ -206,7 +236,7 @@
         : 'التعرف متاح في المتصفح — التجربة على جهازك هي الحكم' };
   }
 
-  const api = { normalize, parseAmount, parseVoiceTx, detectType, support, chooseAlternative };
+  const api = { normalize, parseAmount, parsePrice, parseVoiceTx, detectType, support, chooseAlternative };
   root.YawmiyaVoice = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);
