@@ -5,7 +5,7 @@ const C = window.YawmiyaCore;
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const LS_KEY = 'yawmiyat-elshall-v1';
-const APP_VERSION = '18'; /* ترقيم النسخ: كل تحديث منشور يزيد الرقم، وأحدث نسخة هي مرجع التطوير */
+const APP_VERSION = '19'; /* ترقيم النسخ: كل تحديث منشور يزيد الرقم، وأحدث نسخة هي مرجع التطوير */
 const todayStr = () => new Date().toLocaleDateString('en-CA');
 const dateAr = d => new Date(d + 'T12:00').toLocaleDateString('ar-EG-u-nu-latn', { weekday:'long', day:'numeric', month:'long', year:'numeric' });
 const timeAr = iso => new Date(iso).toLocaleTimeString('ar-EG-u-nu-latn', { hour:'numeric', minute:'2-digit' });
@@ -106,7 +106,13 @@ let activeRec = null;
 function stopVoice() { if (activeRec) { const r = activeRec; activeRec = null; try { r.abort(); } catch(e) {} } }
 /* opts.mode: 'amount' سعر بس | 'note' صنف/بيان (ولو اتقال السعر معاه يفصل الاتنين)
    الحساسية: سماع مستمر لحد سكتة 2.8 ثانية أو ضغطة وقف، إعادة تشغيل لو Safari
-   وقّف بدري، 3 بدائل تعرف ونختار اللي فيه سعر وصنف، والنص الحي يظهر وهو بيتقال. */
+   وقّف بدري، 3 بدائل تعرف ونختار اللي فيه سعر وصنف، والنص الحي يظهر وهو بيتقال.
+   عيب v18 اللي بلّغه محمد (السعر بيتقرا صح ومش بيضاف): Safari على آيفون ينهي
+   الجلسة من نفسه بعد الجملة وغالبًا بلا final (النص interim بس)، فالكود كان
+   يعيد التشغيل لأنه مفيش final، والجلسة التانية ترجع no-speech فتتمسح النتيجة
+   ويظهر «ما سمعتش حاجة». الإصلاح: أي نص اتسمع (interim أو final) نتيجة نهائية
+   ما تتمسش بخطأ ولا إعادة تشغيل، ومايك السعر يضيف السعر في خانته على طول
+   (يراجعه أو يعدّله فيها قبل الحفظ — الحفظ لسه بضغطته، والصوت ما بيحفظش). */
 function bindVoice(btnId, previewId, apply, opts = {}) {
   const btn = document.getElementById(btnId), box = document.getElementById(previewId);
   if (!btn || !box || !window.YawmiyaVoice) return;
@@ -114,7 +120,9 @@ function bindVoice(btnId, previewId, apply, opts = {}) {
   const sup = YawmiyaVoice.support(window);
   if (!sup.recognition) btn.classList.add('off');
   else if (sup.standalone) btn.classList.add('maybe');
-  const showBox = html => { box.innerHTML = html; box.hidden = false; };
+  const showBox = html => { box.innerHTML = html; box.hidden = false;
+    /* المعاينة لازم تبان: ما تفضلش تحت لوحة المفاتيح أو تحت الشيت */
+    try { box.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } catch(e) {} };
   const hideBox = () => { box.hidden = true; box.innerHTML = ''; };
   const idle = () => { btn.classList.remove('listening'); btn.setAttribute('aria-pressed', 'false'); };
   const prompt = mode === 'amount'
@@ -130,6 +138,8 @@ function bindVoice(btnId, previewId, apply, opts = {}) {
       box.querySelector('[data-vclose]').onclick = hideBox;
       cue('error'); return;
     }
+    /* اقفل لوحة المفاتيح وانت بتتكلم: الشيت يوسع والمعاينة تبان كلها */
+    if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
     const Rec = window.SpeechRecognition || window.webkitSpeechRecognition;
     const rec = new Rec();
     rec.lang = 'ar-EG'; rec.interimResults = true; rec.continuous = true; rec.maxAlternatives = 3;
@@ -156,32 +166,29 @@ function bindVoice(btnId, previewId, apply, opts = {}) {
       if (live && heardNow()) live.textContent = '«' + heardNow() + '»';
       if (heardNow()) armSilence();
     };
-    rec.onerror = e => {
-      if (e.error === 'aborted') return;
-      if (e.error === 'no-speech' && !heardNow() && restarts < 2) return; /* onend هيعيد التشغيل */
-      errored = true;
-      if (activeRec === rec) activeRec = null; idle(); clearTimeout(silenceTimer); clearTimeout(maxTimer);
-      const msg = { 'not-allowed': 'إذن الميكروفون مرفوض — اسمح به من إعدادات Safari، أو املِ بميكروفون لوحة المفاتيح',
-        'service-not-allowed': 'التعرف على الصوت معطّل في وضع الشاشة الرئيسية على آيفون — افتح الرابط في Safari أو املِ بميكروفون لوحة المفاتيح',
-        'no-speech': 'ما سمعتش حاجة — قرّب الفون واتكلم على طول بعد الضغطة',
-        'network': 'التعرف محتاج إنترنت في Safari — اكتب أو جرّب لما النت يرجع',
-        'audio-capture': 'الميكروفون مش متاح دلوقتي' }[e.error] || 'الصوت وقف — اكتب عادي أو جرّب تاني';
-      showBox(`<b>ما كملش الإدخال الصوتي</b><p>${esc(msg)}.</p>
-        <div class="voice-actions"><button type="button" class="btn gold" data-vretry>جرّب تاني</button>
-        <button type="button" class="btn" data-vclose>إلغاء</button></div>`);
-      box.querySelector('[data-vretry]').onclick = () => btn.onclick();
-      box.querySelector('[data-vclose]').onclick = hideBox;
-      cue('error');
-    };
-    rec.onend = () => {
-      /* Safari بيوقف بدري أحيانًا: لو لسه ما سمعناش كفاية نعيد التشغيل مرة واتنين */
-      if (activeRec === rec && !errored && restarts < 2 && Date.now() - startedAt < 12000 && !finalText) {
-        restarts++; try { rec.start(); return; } catch(e) {}
-      }
+    let finished = false;
+    const finishVoice = () => {
+      if (finished) return; finished = true;
       if (activeRec === rec) activeRec = null; idle(); clearTimeout(silenceTimer); clearTimeout(maxTimer);
       const heard = heardNow();
-      if (!heard || errored) return;
+      if (!heard) return;
       const p = YawmiyaVoice.parseVoiceTx(heard);
+      /* مايك السعر: السعر الواضح يتضاف في خانته على طول — يراجعه أو يعدّله
+         فيها قبل الحفظ، والحفظ لسه بضغطته. ده اللي طلبه محمد: «بيتقرا صح
+         ومش بيضاف»، فمفيش خطوة اعتماد زيادة تخفيه أو تضيّعه. */
+      if (mode === 'amount' && p.amount !== null) {
+        apply({ ...p, note: '' });
+        showBox(`<b>سمعت: «${esc(heard)}»</b>
+          <p>✓ اتضاف السعر <b dir="ltr">${C.fmt(p.amount)}</b> في خانته — راجعه أو عدّله قبل الحفظ، والحفظ بضغطتك. الصنف مش هيتمس.</p>
+          <div class="voice-actions">
+            <button type="button" class="btn gold" data-vclose>تمام</button>
+            <button type="button" class="btn" data-vretry>إعادة</button></div>`);
+        box.querySelector('[data-vretry]').onclick = () => btn.onclick();
+        box.querySelector('[data-vclose]').onclick = hideBox;
+        cue('success');
+        toast('اتضاف السعر ' + C.fmt(p.amount) + ' — راجعه أو عدّله، وبعدين اضغط حفظ');
+        return;
+      }
       /* مراجعة أو تعديل قبل الحفظ — شرط محمد: الاعتماد يملأ الخانات بس */
       const showAmt = !opts.noteOnly && (mode === 'amount' || p.amount !== null);
       const showNote = mode !== 'amount';
@@ -191,7 +198,7 @@ function bindVoice(btnId, previewId, apply, opts = {}) {
           value="${p.amount !== null ? p.amount : ''}" placeholder="مش واضح — اكتبه بإيدك">` : ''}
         ${showNote ? `<label class="fl">${esc(opts.noteLabel || 'الصنف / البيان')} — راجعه أو عدّله</label>
         <input type="text" data-vnote value="${esc(p.note || '')}">` : ''}
-        ${mode === 'amount' ? '<p>ده ميكروفون السعر بس — الصنف مش هيتمس.</p>'
+        ${mode === 'amount' ? '<p>السعر مش واضح من الصوت — اكتبه هنا واعتمد، والصنف مش هيتمس.</p>'
           : p.amount !== null ? '<p>فصلت السعر عن الصنف — راجع الاتنين، والاعتماد يملأ الخانات بس والحفظ بضغطتك.</p>'
           : '<p>ده الصنف بس — السعر زي ما هو ومش هيتضاف بالصوت.</p>'}
         <div class="voice-actions">
@@ -210,6 +217,36 @@ function bindVoice(btnId, previewId, apply, opts = {}) {
       box.querySelector('[data-vretry]').onclick = () => btn.onclick();
       box.querySelector('[data-vclose]').onclick = hideBox;
     };
+    rec.onerror = e => {
+      /* اتسمع كلام فعلًا؟ النتيجة ما تتمسش بأي خطأ بعدها (no-speech من جلسة
+         إعادة تشغيل، أو network) — نخلّص بيها على طول. ده أصل عيب v18. */
+      if (heardNow()) { finishVoice(); return; }
+      if (e.error === 'aborted') return;
+      if (e.error === 'no-speech' && restarts < 2) return; /* onend هيعيد التشغيل */
+      errored = true;
+      if (activeRec === rec) activeRec = null; idle(); clearTimeout(silenceTimer); clearTimeout(maxTimer);
+      const msg = { 'not-allowed': 'إذن الميكروفون مرفوض — اسمح به من إعدادات Safari، أو املِ بميكروفون لوحة المفاتيح',
+        'service-not-allowed': 'التعرف على الصوت معطّل في وضع الشاشة الرئيسية على آيفون — افتح الرابط في Safari أو املِ بميكروفون لوحة المفاتيح',
+        'no-speech': 'ما سمعتش حاجة — قرّب الفون واتكلم على طول بعد الضغطة',
+        'network': 'التعرف محتاج إنترنت في Safari — اكتب أو جرّب لما النت يرجع',
+        'audio-capture': 'الميكروفون مش متاح دلوقتي' }[e.error] || 'الصوت وقف — اكتب عادي أو جرّب تاني';
+      showBox(`<b>ما كملش الإدخال الصوتي</b><p>${esc(msg)}.</p>
+        <div class="voice-actions"><button type="button" class="btn gold" data-vretry>جرّب تاني</button>
+        <button type="button" class="btn" data-vclose>إلغاء</button></div>`);
+      box.querySelector('[data-vretry]').onclick = () => btn.onclick();
+      box.querySelector('[data-vclose]').onclick = hideBox;
+      cue('error');
+    };
+    rec.onend = () => {
+      /* إعادة التشغيل بس لو ما اتسمعش أي حاجة خالص: Safari ينهي الجلسة من
+         نفسه بعد الجملة، ولو فيه نص (interim أو final) دي النتيجة — ما نعيدش
+         التشغيل فوقها فتضيع بـno-speech زي ما حصل في v18. */
+      if (activeRec === rec && !errored && !finished && !heardNow() &&
+          restarts < 2 && Date.now() - startedAt < 12000) {
+        restarts++; try { rec.start(); return; } catch(e) {}
+      }
+      if (!errored) finishVoice();
+    };
     try { rec.start(); } catch(e) { activeRec = null; idle(); rec.onerror({ error: 'audio-capture' }); }
   };
 }
@@ -223,7 +260,7 @@ function vHome(v) {
     const suppliersOpen = state.suppliers.reduce((sum, x) => sum + C.supplierBalance(x).remaining, 0);
     v.innerHTML = `<section class="start-panel">
         <div class="start-head">
-          <img src="icons/icon-192.png?v=18" alt="" class="start-icon">
+          <img src="icons/icon-192.png?v=19" alt="" class="start-icon">
           <div class="start-copy"><h2 class="screen">يومية جديدة</h2>
             <p>${dateAr(todayStr())}</p></div>
           <button class="btn gold start-key" id="startBtn">ابدأ اليومية</button>
@@ -905,7 +942,7 @@ function vArchive(v) {
 const HELP = [
   ['بدء اليوم', 'اليومية تبدأ برصيد الدرج البايت. سجّل كل بيع بالمبلغ وبيان الأصناف حتى لو مجمعة، وكل مصروف أو دفعة.'],
   ['تسجيل سريع', 'بيع ومصروف يفتحوا في شيت سفلي سريع، واسحب مقبضه لتحت للإغلاق. Enter أو سهم لوحة المفاتيح ينقلك للحقل التالي، وفي آخر حقل يسجّل. «حفظ وجديد» للحركة اللي بعدها في نفس الشيت، و«حفظ وخروج» للرجوع للرئيسية. زر التسجيل على الشمال بالمبلغ، ورصيد الدرج بعد التسجيل على اليمين.'],
-  ['إدخال صوتي', 'مفتاح الميكروفون جنب خانة البيان في البيع والمصروف والمذكرات: قول «بيع خمسمية وخمسين جالونات» فيظهر اللي اتسمع والمبلغ والبيان في خانات تقدر تراجعها وتعدّلها، والاعتماد يملأ خانات الشاشة بس — الحفظ دائمًا بضغطتك بعد المراجعة، والصوت ما بيحفظش حركة لوحده أبدًا. الكتابة بديل دائم. تنبيه بصراحة: التعرف على الصوت شغال في Safari كتبويب، وفي وضع الشاشة الرئيسية على آيفون غالبًا معطّل؛ لو وقف، اضغط ميكروفون لوحة مفاتيح الآيفون وانت في خانة البيان واملِ بصوتك، أو افتح الرابط في Safari. حالة جهازك باينة في الإعدادات.'],
+  ['إدخال صوتي', 'كل بند له ميكروفون: ميكروفون السعر جنب المبلغ قول «خمسمية وخمسين» فيتضاف السعر في خانته على طول وتراجعه أو تعدّله فيها قبل الحفظ، وميكروفون البيان جنب الصنف قول «بيع خمسمية وخمسين جالونات» فيظهر اللي اتسمع والمبلغ والبيان في خانات تقدر تراجعها وتعدّلها، والاعتماد يملأ خانات الشاشة بس — الحفظ دائمًا بضغطتك بعد المراجعة، والصوت ما بيحفظش حركة لوحده أبدًا. الكتابة بديل دائم. تنبيه بصراحة: التعرف على الصوت شغال في Safari كتبويب، وفي وضع الشاشة الرئيسية على آيفون غالبًا معطّل؛ لو وقف، اضغط ميكروفون لوحة مفاتيح الآيفون وانت في خانة البيان واملِ بصوتك، أو افتح الرابط في Safari. حالة جهازك باينة في الإعدادات.'],
   ['تعديل وحذف حركة', 'اضغط الحركة للتعديل، أو اسحبها يمينًا للتعديل ويسارًا للحذف مع زر تراجع. الضغط العادي شغال دائمًا لو السحب مش مريح.'],
   ['منع التكرار', 'الزر يقفل فورًا عند أول ضغطة، ولو حصل تكرار من أي سبب: الحركات ← كشف المكررات ← حذف جماعي مع تراجع.'],
   ['إقفال اليوم', 'اجمع المتوقع، عدّ الدرج فعليًا، والفرق يظهر فورًا. الباقي الفعلي كله يفضل في الدرج ويبقى افتتاحي اليومية الجديدة.'],
