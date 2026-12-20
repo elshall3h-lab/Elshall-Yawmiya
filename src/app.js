@@ -5,7 +5,7 @@ const C = window.YawmiyaCore;
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const LS_KEY = 'yawmiyat-elshall-v1';
-const APP_VERSION = '17'; /* ترقيم النسخ: كل تحديث منشور يزيد الرقم، وأحدث نسخة هي مرجع التطوير */
+const APP_VERSION = '18'; /* ترقيم النسخ: كل تحديث منشور يزيد الرقم، وأحدث نسخة هي مرجع التطوير */
 const todayStr = () => new Date().toLocaleDateString('en-CA');
 const dateAr = d => new Date(d + 'T12:00').toLocaleDateString('ar-EG-u-nu-latn', { weekday:'long', day:'numeric', month:'long', year:'numeric' });
 const timeAr = iso => new Date(iso).toLocaleTimeString('ar-EG-u-nu-latn', { hour:'numeric', minute:'2-digit' });
@@ -90,7 +90,7 @@ const closeSheet = (silent) => { stopVoice();
   if ($('#sheetRoot').innerHTML && !silent) cue('close');
   $('#sheetRoot').innerHTML = ''; document.body.classList.remove('sheet-open'); };
 
-/* ---------- إدخال صوتي بجانب الكتابة (النسخة 17) ----------
+/* ---------- إدخال صوتي بجانب الكتابة (النسخة 18: كل بند له صوت) ----------
    مفتاح ميكروفون صغير جنب خانة البيان: تقول «بيع خمسمية وخمسين جالونات»
    فيظهر ما اتسمع والمبلغ والبيان المستخرجان للمراجعة، والاعتماد يملأ
    الخانات فقط — الحفظ يفضل بضغطة محمد، والكتابة بديل دائم.
@@ -100,21 +100,28 @@ const closeSheet = (silent) => { stopVoice();
 const MIC_ICON = svgIcon('<rect x="9" y="2.8" width="6" height="11" rx="3"/>' +
   '<path d="M5.5 11a6.5 6.5 0 0 0 13 0"/><path d="M12 17.5V21"/><path d="M8.5 21h7"/>');
 const micBtnHtml = id => `<button type="button" class="mic-btn" id="${id}"
-  aria-label="إدخال صوتي — قول المبلغ والبيان" title="إدخال صوتي">${MIC_ICON}</button>`;
+  aria-label="إدخال صوتي" title="إدخال صوتي">${MIC_ICON}</button>`;
 const voicePreviewHtml = id => `<div class="voice-preview" id="${id}" hidden></div>`;
 let activeRec = null;
-function stopVoice() { if (activeRec) { try { activeRec.abort(); } catch(e) {} activeRec = null; } }
+function stopVoice() { if (activeRec) { const r = activeRec; activeRec = null; try { r.abort(); } catch(e) {} } }
+/* opts.mode: 'amount' سعر بس | 'note' صنف/بيان (ولو اتقال السعر معاه يفصل الاتنين)
+   الحساسية: سماع مستمر لحد سكتة 2.8 ثانية أو ضغطة وقف، إعادة تشغيل لو Safari
+   وقّف بدري، 3 بدائل تعرف ونختار اللي فيه سعر وصنف، والنص الحي يظهر وهو بيتقال. */
 function bindVoice(btnId, previewId, apply, opts = {}) {
   const btn = document.getElementById(btnId), box = document.getElementById(previewId);
   if (!btn || !box || !window.YawmiyaVoice) return;
+  const mode = opts.mode || 'note';
   const sup = YawmiyaVoice.support(window);
   if (!sup.recognition) btn.classList.add('off');
   else if (sup.standalone) btn.classList.add('maybe');
   const showBox = html => { box.innerHTML = html; box.hidden = false; };
   const hideBox = () => { box.hidden = true; box.innerHTML = ''; };
   const idle = () => { btn.classList.remove('listening'); btn.setAttribute('aria-pressed', 'false'); };
+  const prompt = mode === 'amount'
+    ? ['🎙️ بسمعك… قول السعر بس', 'مثال: «خمسمية وخمسين» — الصنف مش هيتمس']
+    : ['🎙️ بسمعك… قول الصنف، أو الصنف والسعر', 'مثال: «اتنين جالون لاكيه» أو «جالونات بخمسمية وخمسين» وهنفصلهم'];
   btn.onclick = () => {
-    if (activeRec) { stopVoice(); idle(); hideBox(); return; }
+    if (activeRec) { const r = activeRec; activeRec = null; try { r.stop(); } catch(e) {} return; }
     if (!sup.recognition) {
       showBox(`<b>الإدخال الصوتي مش متاح هنا</b>
         <p>${esc(sup.reason)}. اكتب عادي، أو اضغط ميكروفون لوحة مفاتيح الآيفون
@@ -125,26 +132,38 @@ function bindVoice(btnId, previewId, apply, opts = {}) {
     }
     const Rec = window.SpeechRecognition || window.webkitSpeechRecognition;
     const rec = new Rec();
-    rec.lang = 'ar-EG'; rec.interimResults = true; rec.continuous = false; rec.maxAlternatives = 1;
+    rec.lang = 'ar-EG'; rec.interimResults = true; rec.continuous = true; rec.maxAlternatives = 3;
     activeRec = rec;
     btn.classList.add('listening'); btn.setAttribute('aria-pressed', 'true'); cue('open');
-    showBox(`<b>🎙️ بسمعك… قول المبلغ والبيان</b>
-      <p data-vlive>مثال: «بيع خمسمية وخمسين جالونات»</p>
-      <div class="voice-actions"><button type="button" class="btn" data-vstop>وقف</button></div>`);
-    box.querySelector('[data-vstop]').onclick = () => { stopVoice(); idle(); hideBox(); };
-    let finalText = '';
+    showBox(`<b>${prompt[0]}</b>
+      <p data-vlive>${prompt[1]}</p>
+      <div class="voice-actions"><button type="button" class="btn" data-vstop>خلصت — وقف</button></div>`);
+    box.querySelector('[data-vstop]').onclick = () => btn.onclick();
+    let finalText = '', interimText = '', silenceTimer = null, startedAt = Date.now(), restarts = 0, errored = false;
+    const heardNow = () => (finalText + ' ' + interimText).replace(/\s+/g, ' ').trim();
+    const armSilence = () => { clearTimeout(silenceTimer);
+      silenceTimer = setTimeout(() => { if (activeRec === rec) btn.onclick(); }, 2800); };
+    const maxTimer = setTimeout(() => { if (activeRec === rec) btn.onclick(); }, 30000);
     rec.onresult = e => {
-      let interim = '';
-      for (const r of e.results) { if (r.isFinal) finalText += r[0].transcript; else interim += r[0].transcript; }
+      interimText = '';
+      for (let k = e.resultIndex; k < e.results.length; k++) {
+        const r = e.results[k];
+        const alts = []; for (let a = 0; a < r.length; a++) alts.push(r[a]);
+        const best = YawmiyaVoice.chooseAlternative(alts) || (r[0] && r[0].transcript) || '';
+        if (r.isFinal) finalText = (finalText + ' ' + best).trim(); else interimText = best;
+      }
       const live = box.querySelector('[data-vlive]');
-      if (live && (interim || finalText)) live.textContent = '«' + (finalText + interim).trim() + '»';
+      if (live && heardNow()) live.textContent = '«' + heardNow() + '»';
+      if (heardNow()) armSilence();
     };
     rec.onerror = e => {
-      if (activeRec === rec) activeRec = null; idle();
       if (e.error === 'aborted') return;
+      if (e.error === 'no-speech' && !heardNow() && restarts < 2) return; /* onend هيعيد التشغيل */
+      errored = true;
+      if (activeRec === rec) activeRec = null; idle(); clearTimeout(silenceTimer); clearTimeout(maxTimer);
       const msg = { 'not-allowed': 'إذن الميكروفون مرفوض — اسمح به من إعدادات Safari، أو املِ بميكروفون لوحة المفاتيح',
         'service-not-allowed': 'التعرف على الصوت معطّل في وضع الشاشة الرئيسية على آيفون — افتح الرابط في Safari أو املِ بميكروفون لوحة المفاتيح',
-        'no-speech': 'ما سمعتش حاجة — قرّب الفون وجرّب تاني',
+        'no-speech': 'ما سمعتش حاجة — قرّب الفون واتكلم على طول بعد الضغطة',
         'network': 'التعرف محتاج إنترنت في Safari — اكتب أو جرّب لما النت يرجع',
         'audio-capture': 'الميكروفون مش متاح دلوقتي' }[e.error] || 'الصوت وقف — اكتب عادي أو جرّب تاني';
       showBox(`<b>ما كملش الإدخال الصوتي</b><p>${esc(msg)}.</p>
@@ -155,30 +174,36 @@ function bindVoice(btnId, previewId, apply, opts = {}) {
       cue('error');
     };
     rec.onend = () => {
-      if (activeRec === rec) activeRec = null; idle();
-      const heard = finalText.trim();
-      if (!heard) return; /* الخطأ أو الوقف اليدوي اتعرض خلاص */
+      /* Safari بيوقف بدري أحيانًا: لو لسه ما سمعناش كفاية نعيد التشغيل مرة واتنين */
+      if (activeRec === rec && !errored && restarts < 2 && Date.now() - startedAt < 12000 && !finalText) {
+        restarts++; try { rec.start(); return; } catch(e) {}
+      }
+      if (activeRec === rec) activeRec = null; idle(); clearTimeout(silenceTimer); clearTimeout(maxTimer);
+      const heard = heardNow();
+      if (!heard || errored) return;
       const p = YawmiyaVoice.parseVoiceTx(heard);
-      /* مراجعة أو تعديل قبل الحفظ — شرط محمد: اللي اتسمع يظهر في خانات
-         قابلة للتعديل هنا، والاعتماد يملأ خانات الشاشة بس؛ لا حفظ تلقائي أبدًا */
+      /* مراجعة أو تعديل قبل الحفظ — شرط محمد: الاعتماد يملأ الخانات بس */
+      const showAmt = !opts.noteOnly && (mode === 'amount' || p.amount !== null);
+      const showNote = mode !== 'amount';
       showBox(`<b>سمعت: «${esc(heard)}»</b>
-        ${opts.amount === false ? '' : `<label class="fl">المبلغ — راجعه أو عدّله</label>
+        ${showAmt ? `<label class="fl">السعر — راجعه أو عدّله</label>
         <input class="amount" type="number" inputmode="decimal" data-vamt
-          value="${p.amount !== null ? p.amount : ''}" placeholder="مش واضح — اكتبه بإيدك">`}
-        <label class="fl">${esc(opts.noteLabel || 'البيان')} — راجعه أو عدّله</label>
-        <input type="text" data-vnote value="${esc(p.note || '')}">
-        ${p.type ? `<div class="kv"><span>النوع اللي فهمته</span><b>${p.type === 'sale' ? 'بيع' : 'مصروف'}</b></div>` : ''}
-        <p>الاعتماد يملأ خانات الشاشة بس، وبعدها تراجع وتعدّل براحتك — الحفظ بضغطتك انت.</p>
+          value="${p.amount !== null ? p.amount : ''}" placeholder="مش واضح — اكتبه بإيدك">` : ''}
+        ${showNote ? `<label class="fl">${esc(opts.noteLabel || 'الصنف / البيان')} — راجعه أو عدّله</label>
+        <input type="text" data-vnote value="${esc(p.note || '')}">` : ''}
+        ${mode === 'amount' ? '<p>ده ميكروفون السعر بس — الصنف مش هيتمس.</p>'
+          : p.amount !== null ? '<p>فصلت السعر عن الصنف — راجع الاتنين، والاعتماد يملأ الخانات بس والحفظ بضغطتك.</p>'
+          : '<p>ده الصنف بس — السعر زي ما هو ومش هيتضاف بالصوت.</p>'}
         <div class="voice-actions">
           <button type="button" class="btn gold" data-vok>اعتماد وملء الخانات</button>
           <button type="button" class="btn" data-vretry>إعادة</button>
           <button type="button" class="btn" data-vclose>إلغاء</button></div>`);
       cue('success');
       box.querySelector('[data-vok]').onclick = () => {
-        const amtInp = box.querySelector('[data-vamt]');
+        const amtInp = box.querySelector('[data-vamt]'), noteInp = box.querySelector('[data-vnote]');
         const edited = { ...p,
-          amount: amtInp && amtInp.value !== '' ? C.num(amtInp.value) : null,
-          note: box.querySelector('[data-vnote]').value.trim() };
+          amount: showAmt && amtInp && amtInp.value !== '' ? C.num(amtInp.value) : null,
+          note: showNote && noteInp ? noteInp.value.trim() : '' };
         hideBox(); apply(edited);
         toast('اتملت الخانات — راجع أو عدّل، وبعدين اضغط حفظ');
       };
@@ -198,7 +223,7 @@ function vHome(v) {
     const suppliersOpen = state.suppliers.reduce((sum, x) => sum + C.supplierBalance(x).remaining, 0);
     v.innerHTML = `<section class="start-panel">
         <div class="start-head">
-          <img src="icons/icon-192.png?v=17" alt="" class="start-icon">
+          <img src="icons/icon-192.png?v=18" alt="" class="start-icon">
           <div class="start-copy"><h2 class="screen">يومية جديدة</h2>
             <p>${dateAr(todayStr())}</p></div>
           <button class="btn gold start-key" id="startBtn">ابدأ اليومية</button>
@@ -424,8 +449,10 @@ function txFormHtml(type, d) {
       <div class="seg" style="margin-bottom:4px">
         <button id="segSale" class="${type==='sale'?'on':''}">＋ بيع</button>
         <button id="segExp" class="${type==='expense'?'on':''}">− مصروف</button></div>
-      <label class="fl">المبلغ (جنيه)</label>
-      <input class="amount" type="number" inputmode="decimal" id="txAmount" placeholder="0" enterkeyhint="next">
+      <label class="fl">المبلغ (جنيه) — ميكروفونه للسعر بس</label>
+      <div class="voice-row">
+        <input class="amount" type="number" inputmode="decimal" id="txAmount" placeholder="0" enterkeyhint="next">
+        ${micBtnHtml('txAmtMic')}</div>
       <label class="fl">${type === 'sale' ? 'بيان الأصناف (حتى مجمعة)' : 'بيان المصروف / الدفعة'}</label>
       <div class="voice-row">
         <input type="text" id="txNote" placeholder="${type === 'sale' ? 'مثال: جالونات + رولات' : 'مثال: فطار ونقل'}" enterkeyhint="done">
@@ -508,6 +535,10 @@ function bindTx(type, d, opts) {
   $('#regNew').onclick = () => submit(true);
   $('#regExit').onclick = () => submit(false);
   /* صوت البيع/المصروف: الاعتماد يملأ المبلغ والبيان فقط، والحفظ يدوي دائمًا */
+  bindVoice('txAmtMic', 'txVoicePreview', p => {
+    if (p.amount !== null) amt.value = p.amount;
+    refresh(); note.focus();
+  }, { mode: 'amount' });
   bindVoice('txMic', 'txVoicePreview', p => {
     if (p.type && p.type !== type) {
       const preset = { amount: p.amount !== null ? p.amount : amt.value, note: p.note || note.value };
@@ -529,7 +560,9 @@ function bindTx(type, d, opts) {
 function editMovementSheet(id) {
   const d = curDay(); const m = d && d.movements.find(x => x.id === id); if (!m) return;
   sheet(`<h3>${m.type === 'sale' ? 'تعديل بيع' : 'تعديل مصروف'}</h3>
-    <label class="fl">المبلغ</label><input class="amount" type="number" inputmode="decimal" id="eAmt" value="${m.amount}" enterkeyhint="next">
+    <label class="fl">المبلغ — ميكروفونه للسعر بس</label>
+    <div class="voice-row"><input class="amount" type="number" inputmode="decimal" id="eAmt" value="${m.amount}" enterkeyhint="next">
+      ${micBtnHtml('eAmtMic')}</div>
     <label class="fl">البيان</label>
     <div class="voice-row"><input type="text" id="eNote" value="${esc(m.note)}" enterkeyhint="done">
       ${micBtnHtml('eMic')}</div>
@@ -551,6 +584,10 @@ function editMovementSheet(id) {
   $('#eDel').onclick = () => { closeSheet(true); deleteMovementWithUndo(id); };
   $('#eAmt').onkeydown = e => { if (e.key === 'Enter') $('#eNote').focus(); };
   $('#eNote').onkeydown = e => { if (e.key === 'Enter') $('#eSave').click(); };
+  bindVoice('eAmtMic', 'eVoicePreview', p => {
+    if (p.amount !== null) $('#eAmt').value = p.amount;
+    $('#eNote').focus();
+  }, { mode: 'amount' });
   bindVoice('eMic', 'eVoicePreview', p => {
     if (p.amount !== null) $('#eAmt').value = p.amount;
     if (p.note) $('#eNote').value = p.note;
@@ -688,7 +725,7 @@ function vMemos(v) {
       save(); closeSheet(); render(); };
     bindVoice('nMic', 'nVoicePreview', p => {
       $('#nName').value = p.note || p.heard; $('#nName').focus();
-    }, { amount: false, noteLabel: 'الاسم' });
+    }, { mode: 'note', noteOnly: true, noteLabel: 'الاسم' });
     setTimeout(() => $('#nName').focus(), 60);
   };
 }
@@ -700,7 +737,8 @@ function personSheet(id) {
     ${open.length ? open.map(e => `<div class="kv"><span>${esc(e.note)} · ${timeAr(e.time)}</span><b>${C.fmt(e.amount)}</b></div>`).join('')
       : '<div class="empty">مفيش دفعات غير مصفاة</div>'}
     <label class="fl">دفعة جديدة من الدرج</label>
-    <input class="amount" type="number" inputmode="decimal" id="pAmt" placeholder="0" enterkeyhint="next">
+    <div class="voice-row"><input class="amount" type="number" inputmode="decimal" id="pAmt" placeholder="0" enterkeyhint="next">
+      ${micBtnHtml('pAmtMic')}</div>
     <label class="fl">بيان الدفعة</label>
     <div class="voice-row"><input type="text" id="pNote" placeholder="مثال: سلفة أسبوع" enterkeyhint="done">
       ${micBtnHtml('pMic')}</div>
@@ -724,6 +762,10 @@ function personSheet(id) {
     cue('settle'); toast('اتصفت مذكرة ' + p.name + ' — ' + C.fmt(total) + ' جنيه'); };
   $('#pShare').onclick = () => shareSettlementPdf('تسوية — ' + p.name,
     open.map(e => [e.note, C.fmt(e.amount)]), 'الإجمالي غير المصفى', C.personBalance(p));
+  bindVoice('pAmtMic', 'pVoicePreview', v => {
+    if (v.amount !== null) $('#pAmt').value = v.amount;
+    $('#pNote').focus();
+  }, { mode: 'amount' });
   bindVoice('pMic', 'pVoicePreview', v => {
     if (v.amount !== null) $('#pAmt').value = v.amount;
     if (v.note) $('#pNote').value = v.note;
@@ -760,7 +802,8 @@ function vSupplier(v) {
     let photoId = '';
     sheet(`<h3>${kind === 'goods' ? 'بضاعة جديدة' : 'دفعة من الدرج'} — ${esc(s.name)}</h3>
       <label class="fl">${kind === 'goods' ? 'إجمالي قيمة البضاعة' : 'مبلغ الدفعة'}</label>
-      <input class="amount" type="number" inputmode="decimal" id="sAmt" placeholder="0" enterkeyhint="next">
+      <div class="voice-row"><input class="amount" type="number" inputmode="decimal" id="sAmt" placeholder="0" enterkeyhint="next">
+        ${micBtnHtml('sAmtMic')}</div>
       <label class="fl">بيان</label>
       <div class="voice-row"><input type="text" id="sNote" enterkeyhint="done">
         ${micBtnHtml('sMic')}</div>
@@ -783,6 +826,10 @@ function vSupplier(v) {
       save(); closeSheet(); render(); toast('اتسجلت'); };
     $('#sAmt').onkeydown = e => { if (e.key === 'Enter') $('#sNote').focus(); };
     $('#sNote').onkeydown = e => { if (e.key === 'Enter') $('#sSave').click(); };
+    bindVoice('sAmtMic', 'sVoicePreview', v => {
+      if (v.amount !== null) $('#sAmt').value = v.amount;
+      $('#sNote').focus();
+    }, { mode: 'amount' });
     bindVoice('sMic', 'sVoicePreview', v => {
       if (v.amount !== null) $('#sAmt').value = v.amount;
       if (v.note) $('#sNote').value = v.note;

@@ -1,71 +1,151 @@
 'use strict';
-/* إدخال صوتي عربي مصري ليومية الشال — النسخة 17.
-   المبدأ: الصوت يملأ الخانات بعد معاينة واعتماد، ولا يحفظ حركة أبدًا بنفسه.
-   الكتابة بديل دائم، وميكروفون لوحة مفاتيح iOS شغال في خانة البيان دائمًا.
+/* إدخال صوتي عربي مصري ليومية الشال — إصلاح حساسية وفصل سعر/صنف (بروفة فوق v17).
+   حسم محمد: السعر والصنف صوت، والنظام يفصل بينهم. المعاينة قابلة للتعديل
+   قبل الحفظ دائمًا، والصوت لا يحفظ حركة أبدًا بنفسه.
+   أسباب عيب v17 اللي اتصلحت هنا:
+   - المحلل كان بياخد أول عبارة عددية (كمية الصنف) بدل السعر، وبيجمع
+     أرقام منفصلة (550,50 بقت 600) وبيفشل في صيغ مصرية شائعة
+     (تلات آلاف، خمس تلاف، خمسمائة، خمس مية، نص ألف، ٥٥٠ج).
+   - التعرف كان بديلًا واحدًا وبيقف عند أول سكتة، وبيكرر النتائج النهائية.
    الدعم بصراحة: SpeechRecognition في Safari كتبويب (14.5+)، وفي وضع
-   الشاشة الرئيسية (standalone PWA) غالبًا معطّل على iOS — نفحص ونقول،
-   ولا ندّعي أنه شغال إلا بتجربة جهاز محمد. */
+   الشاشة الرئيسية (standalone PWA) غالبًا معطّل على iOS — نفحص ونقول. */
 (function (root) {
   const normalize = s => String(s ?? '')
     .replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d))
     .replace(/[۰-۹]/g, d => '۰۱۲۳۴۵۶۷۸۹'.indexOf(d))
     .replace(/[إأآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي')
+    .replace(/[ؤ]/g, 'و').replace(/[ئ]/g, 'ي')
     .replace(/[ً-ٰٟ]/g, '')
-    .replace(/[,،]/g, ' ')
+    .replace(/[،؛؟!«»"']/g, ' ')
     .toLowerCase().replace(/\s+/g, ' ').trim();
 
-  const ONES = { 'واحد':1,'واحده':1,'اتنين':2,'اثنين':2,'تلاته':3,'ثلاثه':3,'اربعه':4,'خمسه':5,
-    'سته':6,'سبعه':7,'تمانيه':8,'ثمانيه':8,'تسعه':9,'عشره':10,'حداشر':11,'اتناشر':12,
+  const ONES = { 'واحد':1,'واحده':1,'اتنين':2,'اثنين':2,'اتنينه':2,'تلاته':3,'ثلاثه':3,'تلات':3,'ثلاث':3,
+    'اربعه':4,'اربع':4,'خمسه':5,'خمس':5,'سته':6,'ست':6,'سبعه':7,'سبع':7,'تمانيه':8,'ثمانيه':8,'تمن':8,'ثمن':8,
+    'تسعه':9,'تسع':9,'عشره':10,'عشر':10,'حداشر':11,'احداشر':11,'اتناشر':12,'اثناشر':12,
     'تلتاشر':13,'اربعتاشر':14,'خمستاشر':15,'ستاشر':16,'سبعتاشر':17,'تمنتاشر':18,'تسعتاشر':19 };
   const TENS = { 'عشرين':20,'تلاتين':30,'ثلاثين':30,'اربعين':40,'خمسين':50,'ستين':60,
-    'سبعين':70,'تمانين':80,'ثمانين':80,'تسعين':90 };
-  const HUNDREDS = { 'ميه':100,'مايه':100,'ميتين':200,'متين':200,'تلتميه':300,
-    'ثلاثميه':300,'ربعميه':400,'اربعمية':400,'خمسميه':500,'خمسوميه':500,
-    'ستميه':600,'سبعميه':700,'تمنميه':800,'ثمنميه':800,'تسعميه':900 };
-  const SCALES = { 'الف':1000,'الفين':2000,'الاف':1000,
+    'سبعين':70,'تمانين':80,'ثمانين':80,'تسعين':90,'عشرون':20,'ثلاثون':30,'اربعون':40,'خمسون':50,'ستون':60,'سبعون':70,'ثمانون':80,'تسعون':90 };
+  const HUNDREDS = { 'ميه':100,'مايه':100,'مئه':100,'ميتين':200,'متين':200,'مايتين':200,'مئتين':200,
+    'تلتميه':300,'ثلاثميه':300,'ثلاثمايه':300,'تلتمايه':300,'ربعميه':400,'اربعمايه':400,'اربعميه':400,
+    'خمسميه':500,'خمسوميه':500,'خمسمايه':500,'خمسومايه':500,'ستميه':600,'ستمايه':600,
+    'سبعميه':700,'سبعمايه':700,'تمنميه':800,'ثمنميه':800,'ثمانمايه':800,'تمنمايه':800,
+    'تسعميه':900,'تسعمايه':900 };
+  const SCALES = { 'الف':1000,'الفين':2000,'الاف':1000,'تلاف':1000,'تلاتلاف':3000,
     'مليون':1000000,'مليونين':2000000,'ملايين':1000000 };
+  /* كلمات وحدة/صنف: عدد قبلها غالبًا كمية صنف مش سعر */
+  const UNITS = new Set(['جالون','جالونات','علبه','علب','علبتين','رول','رولات','كيلو','متر','امتار','قطعه','قطع',
+    'شيكاره','شكاير','كرتونه','كراتين','لتر','علبه','صفيحه','صفايح','بستله','جركن','جراكن','كيس','اكياس','فرشه','فرش']);
 
-  /* قيمة كلمة عددية واحدة أو null. «ونص/وربع» كسور على المية/الألف اللي قبلها. */
+  /* رقم مكتوب: 550 / ٥٥٠ج / 550جنيه / 550,50 / 550.50 / 1.250 (=1250) */
+  function digitValue(w) {
+    const m = w.match(/^(\d+(?:[.,]\d+)?)(جنيه|جنيها|ج)?$/);
+    if (!m) return null;
+    let s = m[1], v;
+    if (/^\d{1,3}\.\d{3}$/.test(s)) v = parseFloat(s.replace('.', ''));       /* فاصل آلاف */
+    else v = parseFloat(s.replace(',', '.'));                                  /* فاصلة عشرية */
+    return { v, kind: 'digit', currency: !!m[2] };
+  }
   function wordValue(w) {
     if (w in ONES) return { v: ONES[w], kind: 'small' };
     if (w in TENS) return { v: TENS[w], kind: 'small' };
     if (w in HUNDREDS) return { v: HUNDREDS[w], kind: 'hundred' };
     if (w in SCALES) return { v: SCALES[w], kind: 'scale' };
-    if (/^\d+(\.\d+)?$/.test(w)) return { v: parseFloat(w), kind: 'digit' };
-    return null;
+    return digitValue(w);
+  }
+  const bare = w => w.replace(/^[وب]/, '');
+  const isNumWord = w => !!wordValue(w) || !!wordValue(bare(w)) ||
+    ['نص','نصف','ربع'].includes(bare(w));
+
+  /* عبارة مبلغ تبدأ عند i أو null. قواعد الفصل:
+     - رقمين منفصلين بلا واو = عبارتين (تكرار تعرف أو كمية وسعر)، ما يتجمعوش.
+     - «خمس مية» = 500، «نص ألف» = 500، «مية إلا ربع» = 75، «جنيه ونص» = 1.5. */
+  function amountAt(words, i) {
+    let total = 0, current = 0, used = 0, lastScale = 1, j = i, saw = false, currency = false;
+    let prevKind = null;
+    while (j < words.length) {
+      let w = words[j];
+      const b = bare(w);
+      if (w.length > 1 && isNumWord(b)) w = b;
+      else if (w === 'و') { if (!saw) return null; j++; continue; }
+      else if (w === 'الا' && saw) { /* مية إلا ربع / ألف إلا مية */
+        const nx = words[j + 1] ? bare(words[j + 1]) : '';
+        if (nx === 'ربع') { current -= lastScale / 4; used += 2; j += 2; break; }
+        if (nx === 'نص' || nx === 'نصف') { current -= lastScale / 2; used += 2; j += 2; break; }
+        const nv = wordValue(nx);
+        if (nv && nv.kind !== 'scale') { current -= nv.v; used += 2; j += 2; break; }
+        break;
+      }
+      if ((w === 'نص' || w === 'نصف' || w === 'ربع') && !saw) {
+        /* نص ألف / ربع مية: كسر من اللي بعده */
+        const nx = words[j + 1] ? wordValue(bare(words[j + 1])) : null;
+        if (nx && (nx.kind === 'scale' || nx.kind === 'hundred')) {
+          const frac = w === 'ربع' ? 0.25 : 0.5;
+          current += nx.v * frac; lastScale = nx.v; saw = true; used += 2; j += 2; prevKind = 'frac'; continue;
+        }
+        return null;
+      }
+      if ((w === 'نص' || w === 'نصف') && saw) { current += lastScale / 2; used++; j++; prevKind = 'frac'; continue; }
+      if (w === 'ربع' && saw) { current += lastScale / 4; used++; j++; prevKind = 'frac'; continue; }
+      if ((w === 'جنيه' || w === 'جنيها') && saw) {
+        currency = true; used++; j++;
+        /* جنيه ونص / جنيه وخمسين قرش */
+        const nx = words[j] ? bare(words[j]) : '';
+        if (nx === 'نص' || nx === 'نصف') { current += 0.5; used++; j++; }
+        else if (wordValue(nx) && bare(words[j + 1] || '') === 'قرش') {
+          current += wordValue(nx).v / 100; used += 2; j += 2;
+        }
+        break;
+      }
+      if (w === 'قرش' && saw) { current = current / 100; used++; j++; break; }
+      const val = wordValue(w);
+      if (!val) break;
+      if (val.kind === 'digit' && prevKind === 'digit') break; /* 550 550 ما يتجمعوش */
+      if (val.kind === 'digit' && saw && prevKind !== 'scale') break;
+      saw = true; used++; if (val.currency) currency = true;
+      if (val.kind === 'scale') {
+        if (val.v === 2000 || val.v === 2000000 || val.v === 3000) { total += val.v; lastScale = val.v >= 3000 ? 1000 : val.v / 2; }
+        else { total += (current || 1) * val.v; lastScale = val.v; }
+        current = 0;
+      } else if (val.kind === 'hundred') {
+        /* خمس مية: العدد الصغير اللي قبلها مضروب فيها مش مضاف */
+        if (current > 0 && current < 10 && prevKind === 'small' && val.v === 100) current *= 100;
+        else current += val.v;
+        lastScale = 100;
+      } else { current += val.v; if (val.kind === 'digit' && val.v >= 100) lastScale = val.v; else if (prevKind === null) lastScale = 1; }
+      prevKind = val.kind;
+      j++;
+    }
+    const amount = total + current;
+    if (!saw || amount <= 0) return null;
+    return { amount: Math.round(amount * 100) / 100, from: i, to: j, used, currency };
   }
 
-  /* استخراج المبلغ من جملة مصرية: أرقام أو كلمات مركبة بالواو.
-     أمثلة: «خمسمية وخمسين» 550، «ألف ومتين» 1200، «تلاتة آلاف وخمسمية» 3500،
-     «مية وخمسة وعشرين» 125، «ألف ونص» 1500، «خمسمية إلا ربع» لا تُحسب (تُترك للمراجعة). */
+  /* اختيار السعر من بين كل العبارات العددية بدرجة، مش أول واحد:
+     علامة سعر (بـ/بمبلغ/جنيه) تكسب، وكمية قبل وحدة صنف تخسر. */
+  const tokens = text => normalize(text).split(' ').filter(Boolean)
+    .filter((w, k, a) => k === 0 || w !== a[k - 1]); /* تكرار التعرف ما يضاعفش السعر */
   function parseAmount(text) {
-    const words = normalize(text).split(' ').filter(Boolean);
+    const words = tokens(text);
     let best = null;
     for (let i = 0; i < words.length; i++) {
-      let total = 0, current = 0, used = 0, lastScale = 1, j = i, saw = false;
-      while (j < words.length) {
-        let w = words[j];
-        const bare = w.replace(/^[وب]/, '');
-        if (w.length > 1 && (wordValue(bare) || bare === 'نص' || bare === 'نصف' || bare === 'ربع')) w = bare;
-        else if (w === 'و') { j++; continue; }
-        if ((w === 'نص' || w === 'نصف') && saw) { current += lastScale / 2; used++; j++; continue; }
-        if (w === 'ربع' && saw) { current += lastScale / 4; used++; j++; continue; }
-        const val = wordValue(w);
-        if (!val) break;
-        saw = true; used++;
-        if (val.kind === 'scale') {
-          if (val.v === 2000 || val.v === 2000000) { total += val.v; lastScale = val.v / 2; }
-          else { total += (current || 1) * val.v; lastScale = val.v; }
-          current = 0;
-        } else if (val.kind === 'hundred') { current += val.v; lastScale = 100; }
-        else { current += val.v; if (val.kind === 'digit' && val.v >= 100) lastScale = val.v; }
-        j++;
-      }
-      const amount = total + current;
-      if (saw && amount > 0 && (!best || used > best.used))
-        best = { amount: Math.round(amount * 100) / 100, from: i, to: j, used };
+      if (!isNumWord(words[i]) && words[i] !== 'الا') continue;
+      const cand = amountAt(words, i);
+      if (!cand) continue;
+      let score = cand.used * 2;
+      const before = words[i - 1] || '', after = words[cand.to] || '';
+      if (/^ب/.test(words[i]) && wordValue(bare(words[i]))) score += 6;      /* بخمسمية */
+      if (['بمبلغ','مبلغ','قيمته','قيمتها','بسعر','سعرها','سعره'].includes(before)) score += 8;
+      if (cand.currency || ['جنيه','جنيها','ج'].includes(after)) score += 6;
+      const isQuantity = cand.amount < 100 && cand.used <= 1 &&
+        (UNITS.has(after) || UNITS.has(bare(after))) && !cand.currency &&
+        !['بمبلغ','مبلغ','قيمته','قيمتها','بسعر'].includes(before) &&
+        !(/^ب/.test(words[i]) && wordValue(bare(words[i])));
+      if (isQuantity) score -= 8;                                           /* خمسين علبة = كمية */
+      if (cand.amount >= 20) score += 2;
+      if (!best || score > best.score || (score === best.score && cand.amount > best.amount))
+        best = { ...cand, score, isQuantity };
     }
-    return best;
+    return best && best.isQuantity ? null : best; /* كمية صنف لوحدها مش سعر */
   }
 
   const SALE_WORDS = ['بيع','بعت','قبضت','قبض','مبيعات','زبون دفع','دفع الزبون'];
@@ -77,33 +157,56 @@
     return null;
   }
 
-  /* البيان = الجملة بعد شيل عبارة المبلغ وكلمات النوع والعملة، بلا قصّ للمعنى */
+  /* الفصل: السعر عبارة واحدة تتشال، والباقي بيان بصياغته الأصلية
+     (مش مبهدلة بالتطبيع)، مع شيل كلمات النوع والعملة وتكرار التعرف. */
   function parseVoiceTx(text) {
     const raw = String(text ?? '').trim();
     const found = parseAmount(raw);
-    const words = normalize(raw).split(' ').filter(Boolean);
-    let noteWords = words.slice();
-    if (found) noteWords = words.slice(0, found.from).concat(words.slice(found.to));
-    const drop = new Set(['بيع','بعت','قبضت','مصروف','صرفت','دفعت','اشتريت','جنيه','جنيها','ج','بمبلغ','مبلغ','قيمته','قيمتها']);
-    const note = noteWords.filter(w => !drop.has(w.replace(/^و/, '')) && w !== 'و').join(' ').trim();
-    return { amount: found ? found.amount : null, note, type: detectType(raw), heard: raw };
+    const origAll = raw.replace(/[،؛؟!«»"]/g, ' ').split(/\s+/).filter(Boolean);
+    const normAll = normalize(raw).split(' ').filter(Boolean);
+    const keepK = normAll.map((w, k) => k).filter(k => k === 0 || normAll[k] !== normAll[k - 1]);
+    const orig = keepK.map(k => origAll[k]);
+    const norm = keepK.map(k => normAll[k]);
+    const aligned = orig.length === norm.length;
+    let idx = norm.map((_, k) => k);
+    if (found) idx = idx.filter(k => k < found.from || k >= found.to);
+    const drop = new Set(['بيع','بعت','قبضت','مصروف','صرفت','دفعت','اشتريت','جنيه','جنيها','ج',
+      'بمبلغ','مبلغ','قيمته','قيمتها','بسعر','و']);
+    const kept = idx.filter(k => !drop.has(norm[k].replace(/^و/, '')) && norm[k] !== 'و');
+    const noteWords = kept.map(k => aligned ? orig[k] : norm[k]);
+    const dedup = noteWords.filter((w, k) => k === 0 || normalize(w) !== normalize(noteWords[k - 1]));
+    return { amount: found ? found.amount : null, note: dedup.join(' ').trim(),
+      type: detectType(raw), heard: raw };
   }
 
-  /* فحص دعم بصراحة: لا وعد قبل تجربة الجهاز */
+  /* اختيار أحسن بديل تعرف: اللي فيه سعر وصنف معًا يكسب، وبعده الثقة والطول */
+  function chooseAlternative(alts) {
+    const list = (alts || []).filter(a => a && String(a.transcript || '').trim());
+    if (!list.length) return '';
+    let best = null;
+    for (const a of list) {
+      const p = parseVoiceTx(a.transcript);
+      const score = (p.amount !== null ? 4 : 0) + (p.note ? 4 : 0) +
+        Math.min(3, p.note.split(' ').filter(Boolean).length) +
+        (typeof a.confidence === 'number' ? a.confidence * 2 : 0);
+      if (!best || score > best.score) best = { transcript: String(a.transcript).trim(), score };
+    }
+    return best.transcript;
+  }
+
   function support(win) {
     const w = win || root;
     const Rec = w.SpeechRecognition || w.webkitSpeechRecognition || null;
     const standalone = !!(w.navigator && w.navigator.standalone) ||
       (w.matchMedia && w.matchMedia('(display-mode: standalone)').matches);
     return { recognition: !!Rec, standalone,
-      /* في standalone على iOS التعرف غالبًا معطّل رغم وجود الواجهة */
       likelyWorks: !!Rec && !standalone,
       reason: !Rec ? 'المتصفح ده ما بيدعمش التعرف على الصوت'
         : standalone ? 'وضع الشاشة الرئيسية على آيفون غالبًا يعطّل التعرف على الصوت — جرّب، ولو وقف افتح الرابط في Safari أو استخدم ميكروفون لوحة المفاتيح'
         : 'التعرف متاح في المتصفح — التجربة على جهازك هي الحكم' };
   }
 
-  const api = { normalize, parseAmount, parseVoiceTx, detectType, support };
+  const api = { normalize, parseAmount, parseVoiceTx, detectType, support, chooseAlternative };
   root.YawmiyaVoice = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);
