@@ -671,3 +671,15 @@ h2.screen{font-size:18px;font-weight:700;margin:0 0 10px}
 .voice-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
 .voice-actions .btn{flex:1 1 auto;min-height:46px;white-space:nowrap}
 @media (max-height:560px){.mic-btn{min-height:52px}}
+
+/* v21: تعديل العد بعد الإقفال + شارة إصدار/تحديث */
+.version-badge{font-family:inherit;cursor:default;position:relative;height:44px;min-height:44px;
+  border-color:transparent;background:linear-gradient(rgba(36,29,19,.55),rgba(36,29,19,.55)) center/100% 24px no-repeat}
+.version-badge.has-update{background:linear-gradient(160deg,var(--gold2),var(--gold)) center/100% 24px no-repeat;
+  color:#1a1206;font-weight:800;cursor:pointer}
+.count-edit-actions{display:flex;gap:8px;align-items:stretch}
+.count-edit-actions .btn{flex:1 1 0;min-width:0;white-space:nowrap}
+.count-edit-audit{font-size:13.5px;margin:8px 0 2px}
+.carry-check{display:flex;gap:9px;align-items:flex-start;margin:12px 0 4px;font-weight:700;
+  line-height:1.55;cursor:pointer}
+.carry-check input{width:24px;height:24px;flex:0 0 24px;margin-top:1px;accent-color:var(--gold)}

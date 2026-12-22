@@ -5,7 +5,7 @@ const C = window.YawmiyaCore;
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const LS_KEY = 'yawmiyat-elshall-v1';
-const APP_VERSION = '20'; /* ترقيم النسخ: كل تحديث منشور يزيد الرقم، وأحدث نسخة هي مرجع التطوير */
+const APP_VERSION = '21'; /* ترقيم النسخ: كل تحديث منشور يزيد الرقم، وأحدث نسخة هي مرجع التطوير */
 const todayStr = () => new Date().toLocaleDateString('en-CA');
 const dateAr = d => new Date(d + 'T12:00').toLocaleDateString('ar-EG-u-nu-latn', { weekday:'long', day:'numeric', month:'long', year:'numeric' });
 const timeAr = iso => new Date(iso).toLocaleTimeString('ar-EG-u-nu-latn', { hour:'numeric', minute:'2-digit' });
@@ -265,7 +265,7 @@ function vHome(v) {
     const suppliersOpen = state.suppliers.reduce((sum, x) => sum + C.supplierBalance(x).remaining, 0);
     v.innerHTML = `<section class="start-panel">
         <div class="start-head">
-          <img src="icons/icon-192.png?v=20" alt="" class="start-icon">
+          <img src="icons/icon-192.png?v=21" alt="" class="start-icon">
           <div class="start-copy"><h2 class="screen">يومية جديدة</h2>
             <p>${dateAr(todayStr())}</p></div>
           <button class="btn gold start-key" id="startBtn">ابدأ اليومية</button>
@@ -927,20 +927,87 @@ function vArchive(v) {
       <div class="meta">مبيعات ${C.fmt(t.sales)} · مصاريف ${C.fmt(t.expenses)} · فرق ${C.fmt(d.difference || 0)}</div></div>
       <div class="amt">${C.fmt(d.counted ?? t.expected)}</div></div>`; }).join('')
     : '<div class="empty">مفيش أيام مقفولة لسه</div>');
-  v.querySelectorAll('[data-day]').forEach(el => el.onclick = () => {
-    const d = state.days.find(x => x.id === el.dataset.day), t = C.dayTotals(d);
-    sheet(`<h3>يومية ${dateAr(d.date)}</h3>
-      <div class="kv"><span>افتتاحي</span><b>${C.fmt(t.opening)}</b></div>
-      <div class="kv"><span>مبيعات</span><b>${C.fmt(t.sales)}</b></div>
-      <div class="kv"><span>مصاريف</span><b>${C.fmt(t.expenses)}</b></div>
-      <div class="kv"><span>متوقع</span><b>${C.fmt(t.expected)}</b></div>
-      <div class="kv"><span>عد فعلي</span><b>${C.fmt(d.counted ?? 0)}</b></div>
-      <div class="kv"><span>فرق</span><b>${C.fmt(d.difference || 0)}</b></div>
-      ${d.movements.map(m => `<div class="kv"><span>${esc(m.note || 'حركة')}</span>
-        <b class="${m.type === 'sale' ? 'diff-ok' : 'diff-bad'}">${m.type === 'sale' ? '+' : '−'}${C.fmt(m.amount)}</b></div>`).join('')}
-      <button class="btn gold block sheet-actions" id="archShare" style="margin-top:14px"><img class="actico" src="${SHARE_ICON}" alt="" aria-hidden="true">مشاركة ملخص اليومية PDF</button>`);
-    $('#archShare').onclick = () => shareDayPdf(d, d.counted);
-  });
+  v.querySelectorAll('[data-day]').forEach(el => el.onclick = () =>
+    archiveDaySheet(state.days.find(x => x.id === el.dataset.day)));
+}
+
+function archiveDaySheet(d) {
+  if (!d) return;
+  const t = C.dayTotals(d);
+  const edits = Array.isArray(d.countEdits) ? d.countEdits : [];
+  const lastEdit = edits[edits.length - 1];
+  sheet(`<h3>يومية ${dateAr(d.date)}</h3>
+    <div class="kv"><span>افتتاحي</span><b>${C.fmt(t.opening)}</b></div>
+    <div class="kv"><span>مبيعات</span><b>${C.fmt(t.sales)}</b></div>
+    <div class="kv"><span>مصاريف</span><b>${C.fmt(t.expenses)}</b></div>
+    <div class="kv"><span>متوقع</span><b>${C.fmt(t.expected)}</b></div>
+    <div class="kv"><span>عد فعلي</span><b>${C.fmt(d.counted ?? 0)}</b></div>
+    <div class="kv"><span>فرق</span><b>${C.fmt(d.difference || 0)}</b></div>
+    ${lastEdit ? `<p class="note-line count-edit-audit">اتعدّل العد من ${C.fmt(lastEdit.from)} إلى ${C.fmt(lastEdit.to)} · ${dateAr(String(lastEdit.at).slice(0, 10))} ${timeAr(lastEdit.at)}${edits.length > 1 ? ' · ' + edits.length + ' تعديلات' : ''}</p>` : ''}
+    ${d.movements.map(m => `<div class="kv"><span>${esc(m.note || 'حركة')}</span>
+      <b class="${m.type === 'sale' ? 'diff-ok' : 'diff-bad'}">${m.type === 'sale' ? '+' : '−'}${C.fmt(m.amount)}</b></div>`).join('')}
+    <div class="sheet-actions count-edit-actions">
+      <button class="btn" id="archEditCounted">✎ تعديل العد</button>
+      <button class="btn gold" id="archShare"><img class="actico" src="${SHARE_ICON}" alt="" aria-hidden="true">مشاركة PDF</button>
+    </div>`);
+  $('#archShare').onclick = () => shareDayPdf(d, d.counted);
+  $('#archEditCounted').onclick = () => editCountedSheet(d);
+}
+/* تعديل العد بعد الإقفال: معاينة حية وتأكيد، ولا ترحيل صامت ليوم بدأ/اتقفل */
+function editCountedSheet(d) {
+  const pv0 = C.countedEditPreview(state.days, d.id, d.counted ?? 0);
+  if (!pv0.ok) { toast('اليوم ده مش مقفول'); return; }
+  const needsCarry = pv0.needsConfirmCarry;
+  sheet(`<h3>✎ تعديل العد الفعلي</h3>
+    <p class="note-line">يومية ${dateAr(d.date)} — غلطت في رقم العد؟ اكتب الرقم الصح وراجع الأثر قبل التأكيد.</p>
+    <div class="kv"><span>العد الحالي</span><b>${C.fmt(pv0.oldCounted)}</b></div>
+    <div class="kv"><span>المتوقع في الدرج</span><b>${C.fmt(pv0.expected)}</b></div>
+    <div class="kv"><span>الفرق الحالي</span><b>${C.fmt(pv0.oldDifference)}</b></div>
+    <label class="fl">العد الصح (جنيه)</label>
+    <input class="amount" type="number" inputmode="decimal" min="0" id="ecAmt" value="${pv0.oldCounted}" enterkeyhint="done">
+    <div id="ecPreview" aria-live="polite"></div>
+    ${needsCarry ? `<label class="carry-check"><input type="checkbox" id="ecCarry">
+      <span>رحّل الرقم الصح لافتتاحي اليوم التالي (${dateAr(pv0.next.date)})${pv0.nextState === 'closed' ? ' وأعد حساب فرقه' : ''}</span></label>` : ''}
+    <div class="sheet-actions count-edit-actions">
+      <button class="btn" id="ecCancel">إلغاء</button>
+      <button class="btn gold" id="ecSave">تأكيد تعديل العد</button>
+    </div>`);
+  const inp = $('#ecAmt'), saveBtn = $('#ecSave'), carryBox = $('#ecCarry');
+  const draw = () => {
+    const pv = C.countedEditPreview(state.days, d.id, inp.value);
+    if (!pv.ok) {
+      $('#ecPreview').innerHTML = `<p class="note-line diff-bad">${pv.error === 'empty' ? 'اكتب الرقم الصح الأول.' : 'الرقم لازم يكون صفر أو أكتر.'}</p>`;
+      saveBtn.disabled = true; return;
+    }
+    const carry = pv.autoCarry || (carryBox && carryBox.checked);
+    const effect = pv.nextState === 'none' ? 'مفيش يوم تالٍ لسه — التعديل على اليوم ده بس.'
+      : pv.autoCarry ? `افتتاحي اليوم التالي (${dateAr(pv.next.date)}) هيبقى ${C.fmt(pv.newCounted)} تلقائيًا لأنه لسه ما بدأش.`
+      : carry ? `افتتاحي اليوم التالي هيتغيّر من ${C.fmt(pv.nextOpening)} إلى ${C.fmt(pv.newCounted)}${pv.nextState === 'closed' ? '، وفرقه هيتعاد حسابه وعدّه ثابت' : ''}.`
+      : `افتتاحي اليوم التالي هيفضل ${C.fmt(pv.nextOpening)} زي ما هو — علّم على الترحيل لو عايز تظبطه كمان.`;
+    $('#ecPreview').innerHTML =
+      `<div class="kv"><span>الفرق الجديد</span><b class="${pv.newDifference === 0 ? 'diff-ok' : 'diff-bad'}">${pv.newDifference > 0 ? '+' : ''}${C.fmt(pv.newDifference)}</b></div>
+       <p class="note-line">${effect}</p>`;
+    saveBtn.disabled = pv.newCounted === pv.oldCounted;
+  };
+  inp.oninput = draw; if (carryBox) carryBox.onchange = draw; draw();
+  $('#ecCancel').onclick = () => archiveDaySheet(d);
+  let saving = false;
+  saveBtn.onclick = () => {
+    if (saving) return; saving = true; saveBtn.disabled = true;
+    const before = JSON.parse(JSON.stringify({ day: { counted: d.counted, difference: d.difference, countEdits: d.countEdits || null },
+      next: pv0.next ? { opening: pv0.next.opening, difference: pv0.next.difference } : null }));
+    const r = C.editCounted(state.days, d.id, inp.value, { confirmCarry: !!(carryBox && carryBox.checked) });
+    if (!r.ok) { saving = false; draw(); toast(r.error === 'same' ? 'ده نفس الرقم الحالي' : 'راجع الرقم الصح'); return; }
+    save(); cue('success'); render(); archiveDaySheet(d);
+    toast('اتعدّل العد إلى ' + C.fmt(r.audit.to) + (r.carried ? ' واترحّل لافتتاحي التالي' : ''), 'تراجع', () => {
+      d.counted = before.day.counted; d.difference = before.day.difference;
+      if (before.day.countEdits) d.countEdits = before.day.countEdits; else delete d.countEdits;
+      if (pv0.next && before.next) { pv0.next.opening = before.next.opening; pv0.next.difference = before.next.difference; }
+      save(); render(); archiveDaySheet(d); toast('رجع العد زي ما كان');
+    });
+  };
+  inp.onkeydown = e => { if (e.key === 'Enter' && !saveBtn.disabled) saveBtn.click(); };
+  setTimeout(() => { inp.focus(); inp.select(); }, 60);
 }
 
 /* ---------- إعدادات ومساعدة ---------- */
@@ -951,6 +1018,7 @@ const HELP = [
   ['تعديل وحذف حركة', 'اضغط الحركة للتعديل، أو اسحبها يمينًا للتعديل ويسارًا للحذف مع زر تراجع. الضغط العادي شغال دائمًا لو السحب مش مريح.'],
   ['منع التكرار', 'الزر يقفل فورًا عند أول ضغطة، ولو حصل تكرار من أي سبب: الحركات ← كشف المكررات ← حذف جماعي مع تراجع.'],
   ['إقفال اليوم', 'اجمع المتوقع، عدّ الدرج فعليًا، والفرق يظهر فورًا. الباقي الفعلي كله يفضل في الدرج ويبقى افتتاحي اليومية الجديدة.'],
+  ['تعديل العد بعد الإقفال', 'من الأرشيف افتح اليوم المقفول واضغط «تعديل العد»: اكتب الرقم الصح، وشوف الفرق الجديد وأثره على افتتاحي اليوم التالي قبل التأكيد. لو اليوم التالي لسه ما بدأش بيترحّل الرقم الصح لافتتاحيه تلقائيًا، ولو بدأ أو اتقفل مش بيترحّل إلا لو علّمت بنفسك على ترحيله. كل تعديل بيتسجل برقمه قبل وبعد ووقته، وفيه تراجع بعد الحفظ.'],
   ['مذكرات وتسويات', 'دفعات الشركاء والموظفين من الدرج تُحفظ في مذكرتهم وتُصفى وقت ما تحب. المورد غير المنتظم: إجمالي بضاعة ناقص المدفوع والباقي مذكرة باسمه، مع ملف صور فواتيره.'],
   ['صور الفواتير', 'صوّر فاتورة المورد أو الشراء المباشر مع إدخال المبلغ، وهتلاقيها في ملف المورد.'],
   ['المشاركة', 'ملخص اليومية أو التسوية يُشارك ملف PDF فقط مع سطر تعريفي قصير — ينفع واتساب.'],
@@ -1424,13 +1492,33 @@ const paintSound = () => { soundBtn.innerHTML = svgIcon(soundOn
   soundBtn.title = soundOn ? 'الصوت شغال — اضغط للكتم' : 'الصوت مكتوم — اضغط للتشغيل'; };
 soundBtn.onclick = () => { soundOn = !soundOn;
   localStorage.setItem('yawmiya-sound', soundOn ? 'on' : 'off'); paintSound(); if (soundOn) cue('success'); };
-function paintBadge() { const b = $('#versionBadge'); if (!b) return;
-  b.textContent = 'نسخة ' + APP_VERSION; }
-paintBadge();
+/* قاعدة الإصدار (22 ديسمبر): الرقم بخط صغير، ولو فيه تحديث كلمة «تحديث» تاخد مكانه،
+   وبعد التحديث يرجع رقم آخر إصدار أوتوماتيك. */
+let waitingWorker = null, updateReloading = false;
+function paintBadge(updateReady) { const b = $('#versionBadge'); if (!b) return;
+  b.textContent = updateReady ? 'تحديث' : 'نسخة ' + APP_VERSION;
+  b.classList.toggle('has-update', !!updateReady);
+  b.setAttribute('aria-label', updateReady ? 'فيه تحديث — اضغط للتحديث' : 'نسخة ' + APP_VERSION); }
+paintBadge(false);
 paintSound();
 $('#helpBtn').onclick = () => { cue('help'); helpSheet(); };
+$('#versionBadge').onclick = () => {
+  if (!waitingWorker) return;
+  cue('tap'); waitingWorker.postMessage({ type: 'SKIP_WAITING' }); };
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
-  navigator.serviceWorker.register('sw.js').catch(() => {});
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (updateReloading) return; updateReloading = true; location.reload(); });
+  navigator.serviceWorker.register('sw.js').then(reg => {
+    const watch = w => { if (!w) return;
+      w.addEventListener('statechange', () => {
+        if (w.state === 'installed' && navigator.serviceWorker.controller) {
+          waitingWorker = w; paintBadge(true); } }); };
+    if (reg.waiting && navigator.serviceWorker.controller) { waitingWorker = reg.waiting; paintBadge(true); }
+    reg.addEventListener('updatefound', () => watch(reg.installing));
+    const check = () => reg.update().catch(() => {});
+    check();
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) check(); });
+  }).catch(() => {});
 }
 render();
 setTimeout(driveDailyCheck, 2500);

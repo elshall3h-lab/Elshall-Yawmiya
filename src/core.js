@@ -76,6 +76,49 @@
     return { closedDay: day, nextDay: next, totals: t, difference: day.difference };
   }
 
+  /* تعديل العد الفعلي بعد الإقفال: يصلح اليوم المقفول، ويرحّل لافتتاحي التالي
+     تلقائيًا إن كان لسه ما بدأش/فاضي، ولا يرحّل ليوم بدأ أو اتقفل إلا بتأكيد صريح.
+     إن اترحّل ليوم تالٍ مقفول يُعاد حساب فرقه فقط (عدّه ثابت، فلا سلسلة أبعد). */
+  function countedEditPreview(days, dayId, raw) {
+    var idx = (days || []).findIndex(function (d) { return d.id === dayId; });
+    if (idx < 0) return { ok: false, error: 'notfound' };
+    var day = days[idx];
+    if (!day.closed) return { ok: false, error: 'notclosed' };
+    if (raw === '' || raw === null || raw === undefined) return { ok: false, error: 'empty' };
+    var value = Number(raw);
+    if (!isFinite(value) || value < 0) return { ok: false, error: 'amount' };
+    value = num(value);
+    var t = dayTotals(day), next = days[idx + 1] || null;
+    var nextState = !next ? 'none'
+      : next.closed ? 'closed'
+      : (next.pendingStart || !(next.movements || []).length) ? 'pending' : 'active';
+    return { ok: true, day: day, next: next, nextState: nextState, expected: t.expected,
+      oldCounted: num(day.counted), oldDifference: num(day.difference),
+      newCounted: value, newDifference: num(value - t.expected),
+      nextOpening: next ? num(next.opening) : null,
+      autoCarry: nextState === 'pending', needsConfirmCarry: nextState === 'active' || nextState === 'closed' };
+  }
+  function editCounted(days, dayId, raw, opts) {
+    opts = opts || {};
+    var pv = countedEditPreview(days, dayId, raw);
+    if (!pv.ok) return pv;
+    if (pv.newCounted === pv.oldCounted) return { ok: false, error: 'same' };
+    var carry = !!pv.next && (pv.autoCarry || opts.confirmCarry === true);
+    var audit = { from: pv.oldCounted, to: pv.newCounted,
+      at: opts.now || new Date().toISOString(), carriedToNext: carry,
+      nextOpeningFrom: pv.next ? pv.nextOpening : null,
+      nextOpeningTo: carry ? pv.newCounted : (pv.next ? pv.nextOpening : null) };
+    pv.day.counted = pv.newCounted; pv.day.difference = pv.newDifference;
+    if (!Array.isArray(pv.day.countEdits)) pv.day.countEdits = [];
+    pv.day.countEdits.push(audit);
+    if (carry) {
+      pv.next.opening = pv.newCounted;
+      if (pv.next.closed) pv.next.difference = num(num(pv.next.counted) - dayTotals(pv.next).expected);
+    }
+    return { ok: true, day: pv.day, next: pv.next, nextState: pv.nextState,
+      carried: carry, audit: audit, difference: pv.newDifference };
+  }
+
   /* مذكرة شخص (شريك/موظف): دفعات من الدرج تُجمع وتُصفى */
   function personBalance(person) {
     return num((person.entries || []).filter(function (e) { return !e.settled; })
@@ -113,6 +156,6 @@
 
   return { uid: uid, num: num, dayTotals: dayTotals, addMovement: addMovement, editMovement: editMovement,
     deleteMovements: deleteMovements, restoreMovements: restoreMovements, findDuplicates: findDuplicates,
-    closeDay: closeDay, personBalance: personBalance, settlePerson: settlePerson,
+    closeDay: closeDay, countedEditPreview: countedEditPreview, editCounted: editCounted, personBalance: personBalance, settlePerson: settlePerson,
     supplierBalance: supplierBalance, calc: calc, fmt: fmt };
 });
