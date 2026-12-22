@@ -693,3 +693,8 @@ h2.screen{font-size:18px;font-weight:700;margin:0 0 10px}
 .denom input{min-height:44px;padding:8px;text-align:center;direction:ltr;font-size:17px}
 
 #tabbar button{min-height:44px}
+
+/* نسخة 23: أرقام إنجليزية LTR وplaceholder واضح */
+input.amount{direction:ltr;unicode-bidi:plaintext;font-variant-numeric:tabular-nums}
+input.amount::placeholder{color:var(--muted,#b8a888);opacity:.85;font-size:.62em;font-weight:700}
+input.denom-amt{font-size:17px;min-height:44px;padding:8px}
