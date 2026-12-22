@@ -1,6 +1,6 @@
-const CACHE = 'yawmiyat-elshall-v21';
+const CACHE = 'yawmiyat-elshall-v22';
 const ASSETS = ['./', 'index.html', 'styles.css', 'src/core.js', 'src/voice.js', 'src/drive.js', 'src/app.js',
-  'manifest.webmanifest', 'icons/icon-192.png?v=21', 'icons/icon-512.png?v=21', 'icons/icon-180.png?v=21',
+  'manifest.webmanifest', 'icons/icon-192.png?v=22', 'icons/icon-512.png?v=22', 'icons/icon-180.png?v=22',
   'fonts/cairo-arabic-400-normal.woff2', 'fonts/cairo-arabic-600-normal.woff2',
   'fonts/cairo-arabic-700-normal.woff2', 'fonts/cairo-arabic-800-normal.woff2',
   'fonts/cairo-latin-400-normal.woff2', 'fonts/cairo-latin-600-normal.woff2',

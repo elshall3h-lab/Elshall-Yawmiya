@@ -150,6 +150,42 @@
     } catch (e) { return null; }
   }
 
+
+  /* تبسيط v22: مبالغ وبيانات متكررة من تاريخ الحركات نفسه — لمسة تملأ الخانة
+     للمراجعة، والحفظ يفضل بضغطة محمد. الأحدث يرجّح عند التساوي. */
+  function frequentMovements(days, type, limit) {
+    var amtCount = {}, noteCount = {}, amtLast = {}, noteLast = {}, seq = 0;
+    (days || []).forEach(function (d) { (d.movements || []).forEach(function (m) {
+      if (m.type !== type) return; seq++;
+      var a = num(m.amount); if (a > 0) { amtCount[a] = (amtCount[a] || 0) + 1; amtLast[a] = seq; }
+      var n = String(m.note || '').trim();
+      if (n) { noteCount[n] = (noteCount[n] || 0) + 1; noteLast[n] = seq; }
+    }); });
+    var lim = limit || 4;
+    var amounts = Object.keys(amtCount).map(Number)
+      .sort(function (x, y) { return amtCount[y] - amtCount[x] || amtLast[y] - amtLast[x]; }).slice(0, lim);
+    var notes = Object.keys(noteCount)
+      .sort(function (x, y) { return noteCount[y] - noteCount[x] || noteLast[y] - noteLast[x]; }).slice(0, lim);
+    return { amounts: amounts, notes: notes };
+  }
+  /* عدّ الدرج بالفئات: عدد كل فئة × قيمتها = العد الفعلي */
+  function denominationTotal(counts) {
+    var total = 0;
+    Object.keys(counts || {}).forEach(function (denom) {
+      var c = Math.floor(Number(counts[denom]));
+      if (isFinite(c) && c > 0) total += num(denom) * c;
+    });
+    return num(total);
+  }
+  /* بحث عربي متسامح: ة/ه وي/ى وهمزات وتشكيل وأرقام عربية */
+  function normalizeSearch(s) {
+    return String(s == null ? '' : s)
+      .replace(/[\u064B-\u0652\u0640]/g, '')
+      .replace(/[إأآا]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/ؤ/g, 'و').replace(/ئ/g, 'ي')
+      .replace(/[٠-٩]/g, function (c) { return String('٠١٢٣٤٥٦٧٨٩'.indexOf(c)); })
+      .toLowerCase().trim();
+  }
+
   function fmt(n) {
     return num(n).toLocaleString('en-US', { minimumFractionDigits: Number.isInteger(num(n)) ? 0 : 2, maximumFractionDigits: 2 });
   }
@@ -157,5 +193,6 @@
   return { uid: uid, num: num, dayTotals: dayTotals, addMovement: addMovement, editMovement: editMovement,
     deleteMovements: deleteMovements, restoreMovements: restoreMovements, findDuplicates: findDuplicates,
     closeDay: closeDay, countedEditPreview: countedEditPreview, editCounted: editCounted, personBalance: personBalance, settlePerson: settlePerson,
-    supplierBalance: supplierBalance, calc: calc, fmt: fmt };
+    supplierBalance: supplierBalance, calc: calc, fmt: fmt,
+    frequentMovements: frequentMovements, denominationTotal: denominationTotal, normalizeSearch: normalizeSearch };
 });

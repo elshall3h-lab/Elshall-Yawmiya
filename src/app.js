@@ -5,7 +5,7 @@ const C = window.YawmiyaCore;
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const LS_KEY = 'yawmiyat-elshall-v1';
-const APP_VERSION = '21'; /* ترقيم النسخ: كل تحديث منشور يزيد الرقم، وأحدث نسخة هي مرجع التطوير */
+const APP_VERSION = '22'; /* ترقيم النسخ: كل تحديث منشور يزيد الرقم، وأحدث نسخة هي مرجع التطوير */
 const todayStr = () => new Date().toLocaleDateString('en-CA');
 const dateAr = d => new Date(d + 'T12:00').toLocaleDateString('ar-EG-u-nu-latn', { weekday:'long', day:'numeric', month:'long', year:'numeric' });
 const timeAr = iso => new Date(iso).toLocaleTimeString('ar-EG-u-nu-latn', { hour:'numeric', minute:'2-digit' });
@@ -14,11 +14,12 @@ let state;
 const freshState = () => ({ version: 1, days: [], persons: [], suppliers: [] });
 try { state = JSON.parse(localStorage.getItem(LS_KEY)) || freshState(); } catch(e) { state = freshState(); }
 /* نسخة مستقرة حقيقية: أي علم قديم يتشال، وسجلات صاحب الفون نفسها لا تُمس */
-if (state && typeof state === 'object') delete state.demo;
+let bootDirty = false;
+if (state && typeof state === 'object' && 'demo' in state) { delete state.demo; bootDirty = true; }
 let driveSuppress = false;
 const save = () => { try { localStorage.setItem(LS_KEY, JSON.stringify(state)); } catch(e) { toast('مساحة الحفظ ممتلئة — نزّل نسخة JSON من الإعدادات'); }
   if (!driveSuppress && window.__yawmiyaDriveOnSave) window.__yawmiyaDriveOnSave(); };
-save();
+if (bootDirty) save(); /* فتح أسرع: لا كتابة كاملة عند كل فتح بلا تغيير */
 const curDay = () => state.days.find(d => !d.closed) || null;
 
 /* ---------- صور الفواتير في IndexedDB ---------- */
@@ -58,11 +59,13 @@ const TABS = [
   ['settings', svgIcon('<circle cx="12" cy="12" r="3.2"/><path d="M12 3.5v3M12 17.5v3M3.5 12h3M17.5 12h3M6 6l2.1 2.1M15.9 15.9 18 18M18 6l-2.1 2.1M8.1 15.9 6 18"/>'), 'إعدادات'] ];
 function go(name, params = {}, opts = {}) { stopVoice(); route = { name, ...params }; render(); $('#view').scrollTop = 0;
   if (!opts.silent) cue('nav'); }
+let lastTabRoute = '';
 function render() {
   $('#todayLabel').textContent = dateAr(todayStr());
-  $('#tabbar').innerHTML = TABS.map(([n, ic, lb]) =>
-    `<button data-tab="${n}" class="${route.name === n ? 'on' : ''}"><span class="tic">${ic}</span>${lb}</button>`).join('');
-  document.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => go(b.dataset.tab));
+  if (route.name !== lastTabRoute) { lastTabRoute = route.name;
+    $('#tabbar').innerHTML = TABS.map(([n, ic, lb]) =>
+      `<button data-tab="${n}" class="${route.name === n ? 'on' : ''}"><span class="tic">${ic}</span>${lb}</button>`).join('');
+    document.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => go(b.dataset.tab)); }
   const v = $('#view'); v.classList.toggle('focused', route.name === 'tx');
   $('#app').classList.toggle('tx-route', route.name === 'tx');
   $('#tabbar').classList.remove('mini');
@@ -199,7 +202,7 @@ function bindVoice(btnId, previewId, apply, opts = {}) {
       const showNote = mode !== 'amount';
       showBox(`<b>سمعت: «${esc(heard)}»</b>
         ${showAmt ? `<label class="fl">السعر — راجعه أو عدّله</label>
-        <input class="amount" type="number" inputmode="decimal" data-vamt
+        <input class="amount" lang="en" type="text" inputmode="decimal" autocomplete="off" data-vamt
           value="${p.amount !== null ? p.amount : ''}" placeholder="مش واضح — اكتبه بإيدك">` : ''}
         ${showNote ? `<label class="fl">${esc(opts.noteLabel || 'الصنف / البيان')} — راجعه أو عدّله</label>
         <input type="text" data-vnote value="${esc(p.note || '')}">` : ''}
@@ -265,10 +268,10 @@ function vHome(v) {
     const suppliersOpen = state.suppliers.reduce((sum, x) => sum + C.supplierBalance(x).remaining, 0);
     v.innerHTML = `<section class="start-panel">
         <div class="start-head">
-          <img src="icons/icon-192.png?v=21" alt="" class="start-icon">
+          <img src="icons/icon-192.png?v=22" alt="" class="start-icon">
           <div class="start-copy"><h2 class="screen">يومية جديدة</h2>
             <p>${dateAr(todayStr())}</p></div>
-          <button class="btn gold start-key" id="startBtn">ابدأ اليومية</button>
+          <button class="btn gold start-key" id="startBtn">${d ? 'ابدأ بافتتاحي ' + C.fmt(d.opening) : 'ابدأ اليومية'}</button>
         </div>
         <div class="start-facts">
           <div><span>الافتتاحي</span><b>${d ? C.fmt(d.opening) + ' جنيه' : 'يُحدد عند البدء'}</b></div>
@@ -276,6 +279,7 @@ function vHome(v) {
           <div><span>أيام مقفولة</span><b dir="ltr">${closed.length}</b></div>
         </div>
       </section>
+      ${d ? '<div class="row" style="margin-top:8px"><button class="chip" id="startEdit">✎ تعديل الافتتاحي أو التاريخ</button></div>' : ''}
       <div class="quick start-quick">
         <button id="qMemos"><span>${svgIcon('<path d="M5 4h11l3 3v13H5z"/><path d="M16 4v3h3"/><path d="M8.5 12h7M8.5 16h5"/>')}</span>مذكرات</button>
         <button id="qArchive"><span>${svgIcon('<rect x="4" y="4" width="16" height="5" rx="1.5"/><path d="M5.5 9v10h13V9"/><path d="M10 13h4"/>')}</span>أرشيف</button>
@@ -296,7 +300,12 @@ function vHome(v) {
     $('#sumMemos').onclick = () => go('memos');
     $('#sumSuppliers').onclick = () => go('memos');
     $('#sumArchive').onclick = () => go('archive');
-    $('#startBtn').onclick = () => go('start');
+    $('#startBtn').onclick = () => {
+      if (!d) return go('start');
+      /* لمسة واحدة: الافتتاحي جاي من إقفال امبارح، فلا شاشة زيادة */
+      delete d.pendingStart; save(); cue('success');
+      toast('بدأت اليومية — افتتاحي ' + C.fmt(d.opening) + ' جنيه'); render(); };
+    const se = $('#startEdit'); if (se) se.onclick = () => go('start');
     $('#qMemos').onclick = () => go('memos');
     $('#qArchive').onclick = () => go('archive');
     $('#qCalc').onclick = () => go('calc');
@@ -341,7 +350,7 @@ function vHome(v) {
     </div>
     <div class="row spread" style="margin:12px 0 6px"><b style="font-size:17px">آخر الحركات</b>
       <button class="chip" id="allMv">كل حركات اليوم</button></div>
-    ${last.length ? last.map(mvRow).join('') : '<div class="empty">لسه مفيش حركات النهارده</div>'}`;
+    ${last.length ? last.map(m => mvRow(m, runningBalances(d)[m.id])).join('') : '<div class="empty">لسه مفيش حركات النهارده</div>'}`;
   animateNumber($('#drawerNum'), t.expected);
   const sc = $('#staleClose'); if (sc) sc.onclick = () => go('close');
   $('#openingGate').onclick = () => openingSheet();
@@ -354,13 +363,16 @@ function vHome(v) {
   $('#allMv').onclick = () => go('movements');
   bindMvRows(v);
 }
-const mvRow = m => `<div class="mv-wrap" data-search="${esc((m.note || '') + ' ' + (m.category || '') + ' ' + m.amount)}">
+const runningBalances = d => { let bal = C.num(d.opening); const map = {};
+  d.movements.forEach(m => { bal = C.num(bal + (m.type === 'sale' ? C.num(m.amount) : -C.num(m.amount))); map[m.id] = bal; });
+  return map; };
+const mvRow = (m, balAfter) => `<div class="mv-wrap" data-search="${esc((m.note || '') + ' ' + (m.category || '') + ' ' + m.amount)}">
   <div class="mv-action edit" aria-hidden="true">✎ تعديل</div>
   <div class="mv-action del" aria-hidden="true">🗑 حذف</div>
   <div class="mv" data-mv="${m.id}" role="button" aria-label="حركة — اضغط للتعديل، اسحب يمينًا للتعديل ويسارًا للحذف">
   <div class="dot ${m.type}">${m.type === 'sale' ? '＋' : '−'}</div>
   <div style="min-width:0"><div class="note">${esc(m.note || (m.type === 'sale' ? 'بيع' : 'مصروف'))}</div>
-  <div class="meta">${timeAr(m.time)}${m.category ? ' · ' + esc(m.category) : ''}${m.photoId ? ' · 📷 فاتورة' : ''}</div></div>
+  <div class="meta">${timeAr(m.time)}${m.category ? ' · ' + esc(m.category) : ''}${m.photoId ? ' · 📷 فاتورة' : ''}${balAfter !== undefined ? ' · بعدها ' + C.fmt(balAfter) : ''}</div></div>
   <div class="amt ${m.type}">${m.type === 'sale' ? '+' : '−'}${C.fmt(m.amount)}</div></div></div>`;
 function deleteMovementWithUndo(id) {
   const d = curDay(); if (!d) return;
@@ -406,7 +418,7 @@ function vStart(v) {
     <label class="fl">تاريخ اليومية</label>
     <input type="date" id="sDate" value="${d ? d.date : todayStr()}">
     <label class="fl">رصيد الدرج البايت (الافتتاحي)</label>
-    <input class="amount" type="number" inputmode="decimal" id="sOpening" value="${d ? d.opening : 0}" enterkeyhint="done">
+    <input class="amount" lang="en" type="text" inputmode="decimal" autocomplete="off" id="sOpening" value="${d ? d.opening : 0}" enterkeyhint="done">
     <p class="note-line">كل الباقي يفضل في الدرج، والعد الفعلي آخر اليوم يبقى افتتاحي اليومية اللي بعدها.</p>
     <button class="btn gold block" id="sGo">ابدأ اليومية</button></div>`;
   let started = false;
@@ -429,7 +441,7 @@ function openingSheet() {
     <p class="note-line">ده البايت في الدرج أول اليومية (${dateAr(d.date)}).
       تعديله يظبط رصيد الدرج المتوقع، والحركات المسجلة زي ما هي.</p>
     <label class="fl">الافتتاحي (جنيه)</label>
-    <input class="amount" type="number" inputmode="decimal" id="oAmt" value="${t.opening}" enterkeyhint="done">
+    <input class="amount" lang="en" type="text" inputmode="decimal" autocomplete="off" id="oAmt" value="${t.opening}" enterkeyhint="done">
     <div class="kv" style="margin-top:10px"><span>+ مبيعات − مصاريف النهارده</span><b>${C.fmt(t.sales - t.expenses)}</b></div>
     <div class="kv"><span>رصيد الدرج المتوقع بعد التعديل</span><b id="oAfter">${C.fmt(t.expected)}</b></div>
     <div class="row sheet-actions" style="margin-top:16px">
@@ -485,6 +497,8 @@ function vTx(v) {
 }
 function txFormHtml(type, d) {
   const t = C.dayTotals(d);
+  const freq = C.frequentMovements(state.days, type, 4);
+  const lastSame = state.days.flatMap(x => x.movements || []).filter(m => m.type === type).slice(-1)[0];
   const cats = ['فطار', 'نقل', 'مورد', 'شراء مباشر', 'دفعة شخص', 'أخرى'];
   return `<div class="tx-wrap">
     <div class="tx-scroll">
@@ -493,12 +507,17 @@ function txFormHtml(type, d) {
         <button id="segExp" class="${type==='expense'?'on':''}">− مصروف</button></div>
       <label class="fl">المبلغ (جنيه) — ميكروفونه للسعر بس</label>
       <div class="voice-row">
-        <input class="amount" type="number" inputmode="decimal" id="txAmount" placeholder="0" enterkeyhint="next">
+        <input class="amount" lang="en" type="text" inputmode="decimal" autocomplete="off" id="txAmount" placeholder="0" enterkeyhint="next">
         ${micBtnHtml('txAmtMic')}</div>
+      ${lastSame ? `<div class="chips freq-chips"><button type="button" class="chip" id="repeatLast">↻ زي آخر ${type === 'sale' ? 'بيع' : 'مصروف'} ${C.fmt(lastSame.amount)}${lastSame.note ? ' · ' + esc(lastSame.note) : ''}</button></div>` : ''}
+      ${freq.amounts.length ? `<div class="chips freq-chips" aria-label="مبالغ متكررة">${freq.amounts.map(a =>
+        `<button type="button" class="chip freq-amt" data-freq-amt="${a}">${C.fmt(a)}</button>`).join('')}</div>` : ''}
       <label class="fl">${type === 'sale' ? 'بيان الأصناف (حتى مجمعة)' : 'بيان المصروف / الدفعة'}</label>
       <div class="voice-row">
         <input type="text" id="txNote" placeholder="${type === 'sale' ? 'مثال: جالونات + رولات' : 'مثال: فطار ونقل'}" enterkeyhint="done">
         ${micBtnHtml('txMic')}</div>
+      ${freq.notes.length ? `<div class="chips freq-chips" aria-label="بيانات متكررة">${freq.notes.map(n =>
+        `<button type="button" class="chip freq-note" data-freq-note="${esc(n)}">${esc(n)}</button>`).join('')}</div>` : ''}
       ${voicePreviewHtml('txVoicePreview')}
       ${type === 'expense' ? `<div class="chips" id="txCats">${cats.map(c => `<button class="chip" data-cat="${c}">${c}</button>`).join('')}</div>
       <label class="fl">ربط بمذكرة (اختياري)</label>
@@ -532,6 +551,13 @@ function bindTx(type, d, opts) {
     const after = $('#txAfter'); after.textContent = C.fmt(t.expected + (type === 'sale' ? a : -a));
     after.classList.remove('live-pulse'); void after.offsetWidth; after.classList.add('live-pulse'); };
   amt.oninput = refresh; refresh();
+  const rl = $('#repeatLast');
+  if (rl) rl.onclick = () => { const last = state.days.flatMap(x => x.movements || []).filter(m => m.type === type).slice(-1)[0];
+    if (!last) return; amt.value = last.amount; note.value = last.note || ''; refresh(); cue('key'); note.focus(); };
+  document.querySelectorAll('[data-freq-amt]').forEach(b => b.onclick = () => {
+    amt.value = b.dataset.freqAmt; refresh(); cue('key'); note.focus(); });
+  document.querySelectorAll('[data-freq-note]').forEach(b => b.onclick = () => {
+    note.value = b.dataset.freqNote; cue('key'); (amt.value ? note : amt).focus(); });
   const switchType = other => { if (type === other) return;
     const preset = { amount: amt.value, note: note.value };
     if (opts.inSheet) openTx(other, preset); else go('tx', { type: other }); };
@@ -570,7 +596,7 @@ function bindTx(type, d, opts) {
       const btn = $('#regNew'), orig = btn.innerHTML;   /* المفتاح يتحول لعلامة صح لحظة ثم يرجع */
       btn.classList.add('saved'); btn.innerHTML = '✓ اتسجلت';
       setTimeout(() => { btn.classList.remove('saved'); btn.innerHTML = orig; refresh();
-        submitting = false; btn.disabled = $('#regExit').disabled = false; amt.focus(); }, 340); }
+        submitting = false; btn.disabled = $('#regExit').disabled = false; amt.focus(); }, 140); }
     else if (opts.inSheet) { closeSheet(true); go('home', {}, { silent: true }); }
     else go('home');
   }
@@ -603,7 +629,7 @@ function editMovementSheet(id) {
   const d = curDay(); const m = d && d.movements.find(x => x.id === id); if (!m) return;
   sheet(`<h3>${m.type === 'sale' ? 'تعديل بيع' : 'تعديل مصروف'}</h3>
     <label class="fl">المبلغ — ميكروفونه للسعر بس</label>
-    <div class="voice-row"><input class="amount" type="number" inputmode="decimal" id="eAmt" value="${m.amount}" enterkeyhint="next">
+    <div class="voice-row"><input class="amount" lang="en" type="text" inputmode="decimal" autocomplete="off" id="eAmt" value="${m.amount}" enterkeyhint="next">
       ${micBtnHtml('eAmtMic')}</div>
     <label class="fl">البيان</label>
     <div class="voice-row"><input type="text" id="eNote" value="${esc(m.note)}" enterkeyhint="done">
@@ -645,7 +671,8 @@ function vMovements(v) {
       <div class="card"><div class="kv"><span>مبيعات</span><b style="color:var(--green)">${C.fmt(t.sales)}</b></div>
       <div class="kv"><span>مصاريف</span><b style="color:var(--red)">${C.fmt(t.expenses)}</b></div>
       <div class="kv"><span>رصيد الدرج المتوقع</span><b>${C.fmt(t.expected)}</b></div></div>
-      <input type="text" id="mvSearch" placeholder="🔎 دوّر في حركات اليوم (بيان أو تصنيف أو مبلغ)" style="margin-bottom:10px">
+      <input type="text" id="mvSearch" placeholder="🔎 دوّر في حركات اليوم (بيان أو تصنيف أو مبلغ)" style="margin-bottom:6px">
+      <div id="mvSearchTotal" class="note-line" style="margin-bottom:8px"></div>
       <div class="row" style="margin-bottom:10px;flex-wrap:wrap">
         <button class="btn" id="selMode">${selectMode ? 'إلغاء التحديد' : 'تحديد للحذف الجماعي'}</button>
         <button class="btn" id="dupBtn">كشف المكررات</button>
@@ -655,7 +682,7 @@ function vMovements(v) {
         ? `<div class="mv" data-search="${esc((m.note || '') + ' ' + (m.category || '') + ' ' + m.amount)}"><input type="checkbox" data-sel="${m.id}" ${selected.has(m.id) ? 'checked' : ''}>
            <div style="min-width:0"><div class="note">${esc(m.note || 'حركة')}</div><div class="meta">${timeAr(m.time)}</div></div>
            <div class="amt ${m.type}">${m.type === 'sale' ? '+' : '−'}${C.fmt(m.amount)}</div></div>`
-        : mvRow(m)).join('') : '<div class="empty">مفيش حركات لسه</div>'}`;
+        : mvRow(m, runningBalances(d)[m.id])).join('') : '<div class="empty">مفيش حركات لسه</div>'}`;
     $('#selMode').onclick = () => { selectMode = !selectMode; selected.clear(); draw(); };
     $('#dupBtn').onclick = () => { const dups = C.findDuplicates(d);
       if (!dups.length) return toast('مفيش حركات مكررة');
@@ -668,10 +695,16 @@ function vMovements(v) {
       save(); selectMode = false; selected.clear(); render();
       toast('اتحذف ' + removed.length + ' حركة', 'تراجع', () => { C.restoreMovements(d, removed); save(); render(); }); };
     bindMvRows(v);
-    const search = $('#mvSearch');
-    search.oninput = () => { const q = search.value.trim();
-      v.querySelectorAll('[data-search]').forEach(el => {
-        el.style.display = !q || el.dataset.search.includes(q) ? '' : 'none'; }); };
+    const search = $('#mvSearch'); let searchTimer;
+    search.oninput = () => { clearTimeout(searchTimer);
+      searchTimer = setTimeout(() => { const q = C.normalizeSearch(search.value);
+        let shown = 0, net = 0;
+        v.querySelectorAll('[data-search]').forEach(el => {
+          const hit = !q || C.normalizeSearch(el.dataset.search).includes(q);
+          el.style.display = hit ? '' : 'none';
+          if (hit && q) { shown++; const m = d.movements.find(x => x.id === (el.dataset.mv || el.querySelector('[data-sel]')?.dataset.sel));
+            if (m) net += m.type === 'sale' ? C.num(m.amount) : -C.num(m.amount); } });
+        $('#mvSearchTotal').textContent = q ? shown + ' حركة مطابقة · صافيها ' + C.fmt(net) + ' جنيه' : ''; }, 70); };
   };
   draw();
 }
@@ -692,19 +725,38 @@ function vClose(v) {
     <div class="kv"><span>افتتاحي</span><b>${C.fmt(t.opening)}</b></div>
     <div class="kv"><span>+ مبيعات</span><b style="color:var(--green)">${C.fmt(t.sales)}</b></div>
     <div class="kv"><span>− مصاريف</span><b style="color:var(--red)">${C.fmt(t.expenses)}</b></div>
-    <div class="kv"><span>المتوقع في الدرج</span><b>${C.fmt(t.expected)}</b></div>
+    <div class="kv"><span>المتوقع في الدرج</span><b id="expectedVal">${C.fmt(t.expected)}</b></div>
     ${expenseByCategory(d)}</div>
     <div class="card"><label class="fl" style="margin-top:0">عدّ الدرج فعليًا واكتب الباقي</label>
-    <input class="amount" type="number" inputmode="decimal" id="counted" placeholder="0" enterkeyhint="done">
+    <input class="amount" lang="en" type="text" inputmode="decimal" autocomplete="off" id="counted" placeholder="0" enterkeyhint="done">
+    <div class="chips"><button type="button" class="chip" id="blindCount" aria-pressed="false">عدّ من غير ما تشوف المتوقع</button></div>
+    <details style="margin-top:10px"><summary style="font-weight:800;color:var(--gold2);cursor:pointer">عدّ الدرج بالفئات</summary>
+      <div class="denom-grid">${[200,100,50,20,10,5,1].map(den =>
+        `<label class="denom"><span>${den}</span><input lang="en" type="text" inputmode="numeric" autocomplete="off" min="0" placeholder="0" data-denom="${den}" aria-label="عدد فئة ${den}"></label>`).join('')}
+      </div><div class="kv"><span>مجموع الفئات</span><b id="denomTotal">0</b></div></details>
     <div class="kv" style="margin-top:8px"><span>الفرق عن المتوقع</span><b id="diff">—</b></div>
     <p class="note-line">الباقي الفعلي كله يفضل في الدرج ويبقى افتتاحي اليومية الجديدة.</p>
     <button class="btn gold block" id="closeGo">إقفال وترحيل الافتتاحي</button>
     <button class="btn block" id="closeShare" style="margin-top:9px"><img class="actico" src="${SHARE_ICON}" alt="" aria-hidden="true">مشاركة ملخص اليومية PDF</button></div>`;
   const inp = $('#counted');
-  inp.oninput = () => { if (inp.value === '') { $('#diff').textContent = '—'; return; }
+  const updateDiff = () => { if (inp.value === '') { $('#diff').textContent = '—'; return; }
     const diff = C.num(inp.value) - t.expected, el = $('#diff');
     el.textContent = (diff > 0 ? '+' : '') + C.fmt(diff);
     el.className = diff === 0 ? 'diff-ok' : 'diff-bad'; };
+  inp.oninput = updateDiff;
+  let blind = false;
+  $('#blindCount').onclick = () => { blind = !blind;
+    $('#blindCount').setAttribute('aria-pressed', String(blind));
+    $('#blindCount').classList.toggle('on', blind);
+    $('#expectedVal').textContent = blind && inp.value === '' ? '•••' : C.fmt(t.expected);
+    if (blind && inp.value === '') $('#diff').textContent = '—';
+    cue('key'); inp.focus(); };
+  inp.addEventListener('input', () => { if (blind && inp.value !== '') $('#expectedVal').textContent = C.fmt(t.expected); });
+  document.querySelectorAll('[data-denom]').forEach(el => el.oninput = () => {
+    const counts = {}; document.querySelectorAll('[data-denom]').forEach(x => counts[x.dataset.denom] = x.value);
+    const total = C.denominationTotal(counts);
+    $('#denomTotal').textContent = C.fmt(total);
+    if (total > 0) { inp.value = total; updateDiff(); } });
   $('#closeShare').onclick = () => shareDayPdf(d, inp.value === '' ? null : C.num(inp.value));
   let closing = false;
   $('#closeGo').onclick = () => {
@@ -779,7 +831,7 @@ function personSheet(id) {
     ${open.length ? open.map(e => `<div class="kv"><span>${esc(e.note)} · ${timeAr(e.time)}</span><b>${C.fmt(e.amount)}</b></div>`).join('')
       : '<div class="empty">مفيش دفعات غير مصفاة</div>'}
     <label class="fl">دفعة جديدة من الدرج</label>
-    <div class="voice-row"><input class="amount" type="number" inputmode="decimal" id="pAmt" placeholder="0" enterkeyhint="next">
+    <div class="voice-row"><input class="amount" lang="en" type="text" inputmode="decimal" autocomplete="off" id="pAmt" placeholder="0" enterkeyhint="next">
       ${micBtnHtml('pAmtMic')}</div>
     <label class="fl">بيان الدفعة</label>
     <div class="voice-row"><input type="text" id="pNote" placeholder="مثال: سلفة أسبوع" enterkeyhint="done">
@@ -844,7 +896,7 @@ function vSupplier(v) {
     let photoId = '';
     sheet(`<h3>${kind === 'goods' ? 'بضاعة جديدة' : 'دفعة من الدرج'} — ${esc(s.name)}</h3>
       <label class="fl">${kind === 'goods' ? 'إجمالي قيمة البضاعة' : 'مبلغ الدفعة'}</label>
-      <div class="voice-row"><input class="amount" type="number" inputmode="decimal" id="sAmt" placeholder="0" enterkeyhint="next">
+      <div class="voice-row"><input class="amount" lang="en" type="text" inputmode="decimal" autocomplete="off" id="sAmt" placeholder="0" enterkeyhint="next">
         ${micBtnHtml('sAmtMic')}</div>
       <label class="fl">بيان</label>
       <div class="voice-row"><input type="text" id="sNote" enterkeyhint="done">
@@ -964,7 +1016,7 @@ function editCountedSheet(d) {
     <div class="kv"><span>المتوقع في الدرج</span><b>${C.fmt(pv0.expected)}</b></div>
     <div class="kv"><span>الفرق الحالي</span><b>${C.fmt(pv0.oldDifference)}</b></div>
     <label class="fl">العد الصح (جنيه)</label>
-    <input class="amount" type="number" inputmode="decimal" min="0" id="ecAmt" value="${pv0.oldCounted}" enterkeyhint="done">
+    <input class="amount" lang="en" type="text" inputmode="decimal" autocomplete="off" min="0" id="ecAmt" value="${pv0.oldCounted}" enterkeyhint="done">
     <div id="ecPreview" aria-live="polite"></div>
     ${needsCarry ? `<label class="carry-check"><input type="checkbox" id="ecCarry">
       <span>رحّل الرقم الصح لافتتاحي اليوم التالي (${dateAr(pv0.next.date)})${pv0.nextState === 'closed' ? ' وأعد حساب فرقه' : ''}</span></label>` : ''}
@@ -1012,12 +1064,12 @@ function editCountedSheet(d) {
 
 /* ---------- إعدادات ومساعدة ---------- */
 const HELP = [
-  ['بدء اليوم', 'اليومية تبدأ برصيد الدرج البايت. سجّل كل بيع بالمبلغ وبيان الأصناف حتى لو مجمعة، وكل مصروف أو دفعة.'],
-  ['تسجيل سريع', 'بيع ومصروف يفتحوا في شيت سفلي سريع، واسحب مقبضه لتحت للإغلاق. Enter أو سهم لوحة المفاتيح ينقلك للحقل التالي، وفي آخر حقل يسجّل. «حفظ وجديد» للحركة اللي بعدها في نفس الشيت، و«حفظ وخروج» للرجوع للرئيسية. زر التسجيل على الشمال بالمبلغ، ورصيد الدرج بعد التسجيل على اليمين.'],
+  ['بدء اليوم', 'لو الافتتاحي جاي من إقفال امبارح، لمسة «ابدأ بافتتاحي» تبدأ اليومية على طول، و«تعديل الافتتاحي أو التاريخ» لو عايز تغيّره. اليومية تبدأ برصيد الدرج البايت. سجّل كل بيع بالمبلغ وبيان الأصناف حتى لو مجمعة، وكل مصروف أو دفعة.'],
+  ['تسجيل سريع', 'بيع ومصروف يفتحوا في شيت سفلي سريع، واسحب مقبضه لتحت للإغلاق. Enter أو سهم لوحة المفاتيح ينقلك للحقل التالي، وفي آخر حقل يسجّل. «حفظ وجديد» للحركة اللي بعدها في نفس الشيت، و«حفظ وخروج» للرجوع للرئيسية. زر التسجيل على الشمال بالمبلغ، ورصيد الدرج بعد التسجيل على اليمين. المبالغ والبيانات المتكررة بتظهر مفاتيح صغيرة تحت خاناتها، لمسة تملأ الخانة وتراجعها قبل الحفظ.'],
   ['إدخال صوتي', 'كل بند له ميكروفون: ميكروفون السعر جنب المبلغ قول «خمسمية وخمسين» فيتضاف السعر في خانته على طول وتراجعه أو تعدّله فيها قبل الحفظ، وميكروفون البيان جنب الصنف قول «بيع خمسمية وخمسين جالونات» فيظهر اللي اتسمع والمبلغ والبيان في خانات تقدر تراجعها وتعدّلها، والاعتماد يملأ خانات الشاشة بس — الحفظ دائمًا بضغطتك بعد المراجعة، والصوت ما بيحفظش حركة لوحده أبدًا. الكتابة بديل دائم. تنبيه بصراحة: التعرف على الصوت شغال في Safari كتبويب، وفي وضع الشاشة الرئيسية على آيفون غالبًا معطّل؛ لو وقف، اضغط ميكروفون لوحة مفاتيح الآيفون وانت في خانة البيان واملِ بصوتك، أو افتح الرابط في Safari. حالة جهازك باينة في الإعدادات.'],
   ['تعديل وحذف حركة', 'اضغط الحركة للتعديل، أو اسحبها يمينًا للتعديل ويسارًا للحذف مع زر تراجع. الضغط العادي شغال دائمًا لو السحب مش مريح.'],
   ['منع التكرار', 'الزر يقفل فورًا عند أول ضغطة، ولو حصل تكرار من أي سبب: الحركات ← كشف المكررات ← حذف جماعي مع تراجع.'],
-  ['إقفال اليوم', 'اجمع المتوقع، عدّ الدرج فعليًا، والفرق يظهر فورًا. الباقي الفعلي كله يفضل في الدرج ويبقى افتتاحي اليومية الجديدة.'],
+  ['إقفال اليوم', 'اجمع المتوقع، عدّ الدرج فعليًا أو بالفئات من «عدّ الدرج بالفئات» فيتجمع العد لوحده، ولو عايز دقة أعلى، «عدّ من غير ما تشوف المتوقع» يخفي المتوقع لحد ما تكتب عدّك. الفرق يظهر فورًا. الباقي الفعلي كله يفضل في الدرج ويبقى افتتاحي اليومية الجديدة.'],
   ['تعديل العد بعد الإقفال', 'من الأرشيف افتح اليوم المقفول واضغط «تعديل العد»: اكتب الرقم الصح، وشوف الفرق الجديد وأثره على افتتاحي اليوم التالي قبل التأكيد. لو اليوم التالي لسه ما بدأش بيترحّل الرقم الصح لافتتاحيه تلقائيًا، ولو بدأ أو اتقفل مش بيترحّل إلا لو علّمت بنفسك على ترحيله. كل تعديل بيتسجل برقمه قبل وبعد ووقته، وفيه تراجع بعد الحفظ.'],
   ['مذكرات وتسويات', 'دفعات الشركاء والموظفين من الدرج تُحفظ في مذكرتهم وتُصفى وقت ما تحب. المورد غير المنتظم: إجمالي بضاعة ناقص المدفوع والباقي مذكرة باسمه، مع ملف صور فواتيره.'],
   ['صور الفواتير', 'صوّر فاتورة المورد أو الشراء المباشر مع إدخال المبلغ، وهتلاقيها في ملف المورد.'],
