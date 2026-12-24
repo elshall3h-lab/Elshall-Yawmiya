@@ -3,7 +3,7 @@ const C = window.YawmiyaCore;
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const LS_KEY = 'yawmiyat-elshall-v1';
-const APP_VERSION = '23'; /* ترقيم النسخ: كل تحديث منشور يزيد الرقم، وأحدث نسخة هي مرجع التطوير */
+const APP_VERSION = '24'; /* ترقيم النسخ: كل تحديث منشور يزيد الرقم، وأحدث نسخة هي مرجع التطوير */
 const todayStr = () => new Date().toLocaleDateString('en-CA');
 const dateAr = d => new Date(d + 'T12:00').toLocaleDateString('ar-EG-u-nu-latn', { weekday:'long', day:'numeric', month:'long', year:'numeric' });
 const timeAr = iso => new Date(iso).toLocaleTimeString('ar-EG-u-nu-latn', { hour:'numeric', minute:'2-digit' });
@@ -1003,12 +1003,40 @@ function vCalc(v) {
   const draw = () => { const ex = $('#cExpr'); ex.textContent = expr || '0';
     ex.classList.remove('live-pulse'); void ex.offsetWidth; ex.classList.add('live-pulse');
     const r = C.calc(expr); $('#cRes').textContent = r === null || !expr ? '' : '= ' + C.fmt(r); };
-  $('#cKeys').querySelectorAll('[data-k]').forEach(b => b.onclick = () => {
-    const k = b.dataset.k; cue(k === '=' ? 'success' : k === 'C' ? 'delete' : 'key');
+  /* ضغطة واحدة = إدخال واحد (إصلاح v24 بعد بلاغ محمد «بتكرر لوحدها»):
+     التفعيل عند رفع الإصبع عن نفس المفتاح مرة واحدة لكل لمسة فيزيائية،
+     وحدث click اللاحق لنفس اللمسة (مزدوج/شبحي على iOS) يُتجاهل، فلا
+     يتكرر الرقم. الضغطتان المقصودتان على نفس الرقم (55) تظلان تعملان
+     لأنهما لمستان منفصلتان. و= على ناتج جاهز لا تعيد العملية الأخيرة. */
+  const pressKey = k => {
+    cue(k === '=' ? 'success' : k === 'C' ? 'delete' : 'key');
     if (k === 'C') expr = ''; else if (k === '⌫') expr = expr.slice(0, -1);
     else if (k === '=') { const r = C.calc(expr); if (r !== null) expr = String(r); }
     else expr += k;
     draw();
+  };
+  let downKey = null, downId = null, downX = 0, downY = 0;
+  let lastTouchKey = '', lastTouchAt = 0, lastClickKey = '', lastClickAt = 0;
+  $('#cKeys').querySelectorAll('[data-k]').forEach(b => {
+    const k = b.dataset.k;
+    b.onpointerdown = e => { downKey = k; downId = e.pointerId; downX = e.clientX; downY = e.clientY; };
+    b.onpointercancel = () => { if (downKey === k) downKey = null; };
+    b.onpointerup = e => {
+      if (downKey !== k || downId !== e.pointerId) return;
+      downKey = null;
+      if (Math.abs(e.clientX - downX) > 14 || Math.abs(e.clientY - downY) > 14) return; /* سحب/تمرير لا ضغطة */
+      lastTouchKey = k; lastTouchAt = performance.now();
+      e.preventDefault();
+      pressKey(k);
+    };
+    b.onclick = () => {
+      const now = performance.now();
+      if (k === lastTouchKey && now - lastTouchAt < 700) return;  /* click نفس اللمسة */
+      if (k === lastClickKey && now - lastClickAt < 250) return;  /* حدث مزدوج بلا لمس */
+      lastClickKey = k; lastClickAt = now;
+      pressKey(k);
+    };
+    b.onkeydown = e => { if (e.repeat && (e.key === 'Enter' || e.key === ' ')) e.preventDefault(); };
   });
   const toTx = type => { const r = C.calc(expr); if (r === null || !(r > 0)) return toast('احسب مبلغ الأول');
     openTx(type, { amount: r }); };
